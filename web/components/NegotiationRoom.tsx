@@ -514,7 +514,7 @@ export function NegotiationRoom() {
               onClick={() => setPitchDemo(true)}
               data-testid="watch-pitch-demo"
             >
-              Avatar pitch demo
+              Watch pitch demo with voice
             </button>
           </div>
           {error ? <p className="error-line">{error}</p> : null}

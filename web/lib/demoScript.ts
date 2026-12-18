@@ -76,7 +76,7 @@ export function buildDemoBeats(): DemoBeat[] {
     {
       t: 13000,
       speaker: "factory",
-      text: "That is below our factory quotation. £20 and 1,000 minimum is our standard OEM sheet.",
+      text: "Eso está por debajo de nuestra cotización de fábrica. Veinte libras y mil de mínimo es nuestra hoja OEM estándar.",
       deal: d0,
     },
     {
@@ -100,7 +100,7 @@ export function buildDemoBeats(): DemoBeat[] {
     {
       t: 36500,
       speaker: "factory",
-      text: "Agreed. We can start samples on those terms.",
+      text: "De acuerdo. Podemos empezar las muestras con esos términos.",
       deal: d2,
     },
     {

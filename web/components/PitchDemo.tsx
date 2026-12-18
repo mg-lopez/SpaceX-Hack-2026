@@ -1,10 +1,16 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { PRODUCT_NAME, SCENARIO_BLURB } from "@/lib/brand";
 import { INITIAL_DEAL, type DealState } from "@/lib/deal";
 import { buildDemoBeats, type DemoBeat } from "@/lib/demoScript";
+import {
+  cancelDemoSpeech,
+  speakDemoLine,
+  speechSupported,
+  whenVoicesReady,
+} from "@/lib/demoVoice";
 import { FactoryQuote } from "./FactoryQuote";
 import { RoleAvatar } from "./RoleAvatar";
 import { TermsBoard } from "./TermsBoard";
@@ -16,52 +22,100 @@ const speakerLabel: Record<DemoBeat["speaker"], string> = {
   klara: PRODUCT_NAME,
 };
 
+type Phase = "idle" | "connecting" | "live" | "done";
+
 export function PitchDemo({ onExit }: { onExit: () => void }) {
   const beats = useMemo(() => buildDemoBeats(), []);
-  const [elapsed, setElapsed] = useState(0);
   const [deal, setDeal] = useState<DealState>(INITIAL_DEAL);
   const [lines, setLines] = useState<DemoBeat[]>([]);
-  const [phase, setPhase] = useState<"connecting" | "live" | "done">(
-    "connecting",
-  );
+  const [phase, setPhase] = useState<Phase>("idle");
+  const [index, setIndex] = useState(0);
+  const [voiceOn, setVoiceOn] = useState(true);
+  const [voiceReady, setVoiceReady] = useState(false);
+  const [runId, setRunId] = useState(0);
   const transcriptRef = useRef<HTMLDivElement>(null);
+  const voiceOnRef = useRef(voiceOn);
+  const cancelledRef = useRef(false);
+
+  voiceOnRef.current = voiceOn;
+
+  useEffect(() => {
+    cancelledRef.current = false;
+    void whenVoicesReady().then((list) => {
+      if (!cancelledRef.current) setVoiceReady(list.length > 0 || speechSupported());
+    });
+    return () => {
+      cancelledRef.current = true;
+      cancelDemoSpeech();
+    };
+  }, []);
 
   useEffect(() => {
     const el = transcriptRef.current;
     if (el) el.scrollTop = el.scrollHeight;
   }, [lines]);
 
+  const resetAndPlay = useCallback(() => {
+    cancelDemoSpeech();
+    setDeal(INITIAL_DEAL);
+    setLines([]);
+    setIndex(0);
+    setPhase("connecting");
+    setRunId((n) => n + 1);
+  }, []);
+
+  // Auto-start once on mount (user already clicked "Watch pitch demo").
   useEffect(() => {
-    const start = performance.now();
-    let raf = 0;
-    let applied = 0;
+    resetAndPlay();
+  }, [resetAndPlay]);
 
-    const tick = (now: number) => {
-      const ms = now - start;
-      setElapsed(ms);
-      while (applied < beats.length && beats[applied].t <= ms) {
-        const beat = beats[applied];
-        setLines((prev) => [...prev, beat]);
-        if (beat.deal) setDeal(beat.deal);
-        if (beat.speaker !== "system") setPhase("live");
-        applied += 1;
-      }
-      if (applied >= beats.length && ms > beats[beats.length - 1].t + 2500) {
-        setPhase("done");
-        return;
-      }
-      raf = requestAnimationFrame(tick);
+  useEffect(() => {
+    // runId === 0 → not started yet; ignore until resetAndPlay.
+    if (runId === 0) return;
+    if (index >= beats.length) {
+      setPhase("done");
+      return;
+    }
+
+    let alive = true;
+    const beat = beats[index];
+
+    const run = async () => {
+      setLines((prev) => [...prev, beat]);
+      if (beat.deal) setDeal(beat.deal);
+      if (beat.speaker !== "system") setPhase("live");
+
+      await speakDemoLine({
+        role: beat.speaker,
+        text: beat.text,
+        enabled: voiceOnRef.current,
+      });
+
+      if (!alive || cancelledRef.current) return;
+      setIndex((i) => i + 1);
     };
 
-    const boot = window.setTimeout(() => {
-      raf = requestAnimationFrame(tick);
-    }, 400);
-
+    void run();
     return () => {
-      window.clearTimeout(boot);
-      cancelAnimationFrame(raf);
+      alive = false;
+      cancelDemoSpeech();
     };
-  }, [beats]);
+  }, [beats, index, runId]);
+
+  const progress =
+    beats.length === 0 ? 0 : Math.min(100, (index / beats.length) * 100);
+
+  const exit = () => {
+    cancelledRef.current = true;
+    cancelDemoSpeech();
+    onExit();
+  };
+
+  const toggleVoice = () => {
+    const next = !voiceOn;
+    setVoiceOn(next);
+    if (!next) cancelDemoSpeech();
+  };
 
   return (
     <div className="session-grid pitch-demo" data-testid="pitch-demo">
@@ -71,14 +125,44 @@ export function PitchDemo({ onExit }: { onExit: () => void }) {
           <p className="scenario-line">{SCENARIO_BLURB}</p>
         </div>
         <div className="pitch-demo__status">
-          <span className="live-pill" data-live={phase !== "connecting"}>
+          <span className="live-pill" data-live={phase === "live"}>
             {phase === "connecting"
               ? "Connecting Mazed…"
               : phase === "live"
-                ? "Live · Mazed Percept-1"
-                : "Demo complete"}
+                ? voiceOn
+                  ? "Live with voice · Mazed Percept-1"
+                  : "Live · muted"
+                : phase === "done"
+                  ? "Demo complete"
+                  : "Ready"}
           </span>
-          <button type="button" className="btn-ghost" onClick={onExit}>
+          <button
+            type="button"
+            className="btn-ghost"
+            onClick={toggleVoice}
+            aria-pressed={voiceOn}
+            data-testid="pitch-voice-toggle"
+            title={
+              voiceReady
+                ? voiceOn
+                  ? "Mute demo voice"
+                  : "Unmute demo voice"
+                : "Voice uses your browser’s speech engine"
+            }
+          >
+            {voiceOn ? "Mute voice" : "Unmute voice"}
+          </button>
+          {phase === "done" ? (
+            <button
+              type="button"
+              className="btn-ghost"
+              onClick={resetAndPlay}
+              data-testid="pitch-replay"
+            >
+              Replay
+            </button>
+          ) : null}
+          <button type="button" className="btn-ghost" onClick={exit}>
             Exit demo
           </button>
         </div>
@@ -122,6 +206,7 @@ export function PitchDemo({ onExit }: { onExit: () => void }) {
               {lines.length === 0 ? (
                 <p className="pitch-demo__waiting">
                   Mazed joining the room as a third participant…
+                  {voiceOn ? " Turn up your volume — lines play with voice." : null}
                 </p>
               ) : (
                 lines.map((line, i) => (
@@ -135,11 +220,7 @@ export function PitchDemo({ onExit }: { onExit: () => void }) {
           </div>
 
           <div className="pitch-demo__progress" aria-hidden>
-            <div
-              style={{
-                width: `${Math.min(100, (elapsed / 43000) * 100)}%`,
-              }}
-            />
+            <div style={{ width: `${progress}%` }} />
           </div>
         </section>
 

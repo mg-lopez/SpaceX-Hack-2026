@@ -152,8 +152,10 @@ a {
 
 .pitch-demo__status {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 0.75rem;
+  justify-content: flex-end;
+  gap: 0.55rem;
 }
 
 .pitch-demo__stage {
