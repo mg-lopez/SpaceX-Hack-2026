@@ -274,6 +274,46 @@ a {
   box-shadow: 0 0 0 3px rgba(196, 92, 38, 0.45), 0 10px 28px rgba(26, 23, 20, 0.25);
 }
 
+.role-avatar-wrap {
+  display: grid;
+  justify-items: center;
+  gap: 0.4rem;
+  text-align: center;
+}
+
+.role-avatar-wrap[data-speaking="true"] .role-avatar {
+  animation: speak-pulse 1.1s ease-in-out infinite;
+}
+
+.role-avatar-meta p {
+  margin: 0;
+  font-weight: 700;
+  font-size: 0.88rem;
+  color: #f3efe6;
+}
+
+.role-avatar-meta em {
+  display: block;
+  font-style: normal;
+  font-size: 0.72rem;
+  opacity: 0.72;
+  color: #f3efe6;
+}
+
+@keyframes speak-pulse {
+  0%,
+  100% {
+    transform: scale(1);
+    box-shadow: 0 0 0 3px rgba(196, 92, 38, 0.35),
+      0 10px 28px rgba(26, 23, 20, 0.25);
+  }
+  50% {
+    transform: scale(1.05);
+    box-shadow: 0 0 0 6px rgba(196, 92, 38, 0.2),
+      0 12px 32px rgba(26, 23, 20, 0.3);
+  }
+}
+
 .join-panel {
   margin: 1.25rem 0 1.5rem;
   padding: 1rem;

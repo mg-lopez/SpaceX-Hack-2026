@@ -6,6 +6,7 @@ import { PRODUCT_NAME, SCENARIO_BLURB } from "@/lib/brand";
 import { INITIAL_DEAL, type DealState } from "@/lib/deal";
 import { buildDemoBeats, type DemoBeat } from "@/lib/demoScript";
 import { FactoryQuote } from "./FactoryQuote";
+import { RoleAvatar } from "./RoleAvatar";
 import { TermsBoard } from "./TermsBoard";
 
 const speakerLabel: Record<DemoBeat["speaker"], string> = {
@@ -80,19 +81,31 @@ export function PitchDemo({ onExit }: { onExit: () => void }) {
       <div className="session-main">
         <section className="stage">
           <div className="stage__video pitch-demo__stage">
-            <div className="pitch-demo__participants">
-              <div className="pitch-tile" data-role="buyer">
-                <span>UK Buyer</span>
-                <em>Speaking English</em>
-              </div>
-              <div className="pitch-tile" data-role="klara" data-active={phase !== "connecting"}>
-                <span>{PRODUCT_NAME}</span>
-                <em>Mazed Percept-1 · sees quote</em>
-              </div>
-              <div className="pitch-tile" data-role="factory">
-                <span>China Factory</span>
-                <em>OEM · Shenzhen</em>
-              </div>
+            <div className="pitch-demo__participants avatar-row">
+              <RoleAvatar
+                role="buyer"
+                speaking={
+                  lines.length > 0 &&
+                  lines[lines.length - 1]?.speaker === "buyer"
+                }
+              />
+              <RoleAvatar
+                role="klara"
+                speaking={
+                  phase !== "connecting" &&
+                  lines.length > 0 &&
+                  lines[lines.length - 1]?.speaker === "klara"
+                }
+                label={PRODUCT_NAME}
+                subtitle="Mazed Percept-1 · sees quote"
+              />
+              <RoleAvatar
+                role="factory"
+                speaking={
+                  lines.length > 0 &&
+                  lines[lines.length - 1]?.speaker === "factory"
+                }
+              />
             </div>
 
             <div className="pitch-demo__transcript" aria-live="polite">
