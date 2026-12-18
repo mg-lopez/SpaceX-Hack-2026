@@ -1,4 +1,4 @@
-# C.L.A.R.A — Cross-Language Agreement & Reasoning Assist
+C.L.A.R.A — Cross-Language Agreement & Reasoning Assistant
 
 <img width="1600" height="883" alt="image" src="https://github.com/user-attachments/assets/5611249c-ddcc-46d7-a782-27036dd818df" />
 
