@@ -1,8 +1,10 @@
 # Clara — Intelligent negotiation facilitator
 
+Clara is the AI third participant that hears both languages, sees the quotation, and mediates international deals until everyone leaves with the same agreement.
+
 Hackathon demo for the **Mazed / Percept-1** track. Live app: https://klara.apps.grok.bot
 
-**Clara** is a real-time video-call agent that joins international negotiations as an independent third participant. She combines multilingual listening, visual intelligence and commercial reasoning so counterparties catch mismatches early and leave with the same understanding of the deal.
+She combines multilingual listening, visual intelligence and commercial reasoning so counterparties catch mismatches early and leave with a shared understanding of the deal.
 
 Participants can speak in their own languages while Clara keeps the commercial thread coherent. She listens, reads documents shared on screen, checks verbal asks against written quotations, and steps in when she sees conflicts or a workable compromise. Hearing the words is not enough; Clara is built to surface what a proposal means for price, volume, payment and risk.
 
