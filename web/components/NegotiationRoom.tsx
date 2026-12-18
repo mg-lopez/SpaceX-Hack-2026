@@ -124,7 +124,6 @@ function SessionChrome({
   role,
   meetingCode,
   roomName,
-  agentName,
   dispatchTicket,
 }: {
   deal: DealState;
@@ -134,7 +133,6 @@ function SessionChrome({
   role: Role;
   meetingCode?: string | null;
   roomName: string;
-  agentName?: string;
   dispatchTicket?: string | null;
 }) {
   const room = useRoomContext();
@@ -566,7 +564,6 @@ export function NegotiationRoom() {
         role={(tokenInfo.role as Role) || role}
         meetingCode={tokenInfo.meetingCode || meetingCode}
         roomName={tokenInfo.room}
-        agentName={tokenInfo.agentName}
         dispatchTicket={tokenInfo.dispatchTicket}
       />
     </LiveKitRoom>
