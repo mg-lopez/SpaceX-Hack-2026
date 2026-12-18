@@ -9,8 +9,8 @@ Mazed **Percept-1 beta understands/speaks English only**. Both of you should **s
 3. Open https://clara.apps.grok.bot (after rename/publish) — or local `http://localhost:3000`
 
 ## Steps
-1. **You (host):** choose **English Buyer** → **Create meeting** → code e.g. `pitch7` → **Start as host**
-2. **Friend:** same site → **Spanish Seller** → **Join friend** → same code `pitch7` → **Join meeting**
+1. **You (host):** choose **English Buyer** → **Create meeting** → code e.g. `pitch7demo` (8+ chars) → **Start as host**
+2. **Friend:** same site → **Spanish Seller** → **Join friend** → same code → **Join meeting**
 3. Allow mic. Keep the quote panel visible (or screen-share it).
 4. If Clara stays on **Joining…**, click **Summon Clara** (or wait ~5s for auto-summon).
 5. Read your English lines in order (shown in the briefing panel).

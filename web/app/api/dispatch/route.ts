@@ -2,6 +2,12 @@ import { AgentDispatchClient } from "livekit-server-sdk";
 import { NextRequest, NextResponse } from "next/server";
 
 import { getIdentity } from "../../../cursor/identity";
+import {
+  allowRate,
+  attachSessionCookie,
+  readOrCreateSessionId,
+  verifyDispatchTicket,
+} from "../../../lib/sessionGate";
 
 export const dynamic = "force-dynamic";
 
@@ -14,21 +20,47 @@ function sanitizeRoom(raw: string | null): string | null {
 }
 
 /**
- * Explicitly summon the Clara agent into an existing LiveKit room.
- * Used when room-config dispatch did not attach (name mismatch / missed host).
+ * Summon Clara into a room. Requires a short-lived dispatch ticket minted
+ * only for the host (or solo) session that created the room token.
  */
 export async function POST(req: NextRequest) {
-  await getIdentity(req);
+  const identity = await getIdentity(req);
+  const { sessionId, setCookie } = readOrCreateSessionId(req);
+
+  const rateKey = identity.verified
+    ? `dispatch:id:${identity.sub}`
+    : `dispatch:sid:${sessionId}`;
+
+  // Tight cap: summon is for recovery, not free agent minting.
+  if (!allowRate(rateKey, 4, 60 * 60 * 1000)) {
+    const res = NextResponse.json(
+      { error: "Too many summon attempts. Try again later." },
+      { status: 429, headers: { "cache-control": "private, no-store" } },
+    );
+    return attachSessionCookie(res, sessionId, setCookie);
+  }
 
   const body = (await req.json().catch(() => ({}))) as {
     room?: string;
+    ticket?: string;
   };
   const room = sanitizeRoom(body.room || null);
-  if (!room) {
-    return NextResponse.json(
-      { error: "Valid room name required" },
+  const ticket = typeof body.ticket === "string" ? body.ticket : "";
+
+  if (!room || !ticket) {
+    const res = NextResponse.json(
+      { error: "Room and host dispatch ticket required" },
       { status: 400, headers: { "cache-control": "private, no-store" } },
     );
+    return attachSessionCookie(res, sessionId, setCookie);
+  }
+
+  if (!verifyDispatchTicket(ticket, room, sessionId)) {
+    const res = NextResponse.json(
+      { error: "Invalid or expired summon ticket" },
+      { status: 403, headers: { "cache-control": "private, no-store" } },
+    );
+    return attachSessionCookie(res, sessionId, setCookie);
   }
 
   const url = process.env.LIVEKIT_URL;
@@ -37,10 +69,11 @@ export async function POST(req: NextRequest) {
   const agentName = process.env.LIVEKIT_AGENT_NAME || "clara-facilitator";
 
   if (!url || !apiKey || !apiSecret) {
-    return NextResponse.json(
+    const res = NextResponse.json(
       { error: "LiveKit is not configured" },
       { status: 503, headers: { "cache-control": "private, no-store" } },
     );
+    return attachSessionCookie(res, sessionId, setCookie);
   }
 
   try {
@@ -48,7 +81,7 @@ export async function POST(req: NextRequest) {
     const dispatch = await client.createDispatch(room, agentName, {
       metadata: JSON.stringify({ product: "Clara", role: "facilitator" }),
     });
-    return NextResponse.json(
+    const res = NextResponse.json(
       {
         ok: true,
         room,
@@ -57,11 +90,13 @@ export async function POST(req: NextRequest) {
       },
       { headers: { "cache-control": "private, no-store" } },
     );
+    return attachSessionCookie(res, sessionId, setCookie);
   } catch (e) {
     const message = e instanceof Error ? e.message : "Dispatch failed";
-    return NextResponse.json(
-      { error: message, room, agentName },
+    const res = NextResponse.json(
+      { error: message },
       { status: 502, headers: { "cache-control": "private, no-store" } },
     );
+    return attachSessionCookie(res, sessionId, setCookie);
   }
 }

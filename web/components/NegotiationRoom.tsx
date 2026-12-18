@@ -40,6 +40,7 @@ type TokenPayload = {
   role?: Role;
   meetingCode?: string | null;
   agentName?: string;
+  dispatchTicket?: string | null;
 };
 
 function DealSync({ onDeal }: { onDeal: (deal: DealState) => void }) {
@@ -109,6 +110,7 @@ function SessionChrome({
   meetingCode,
   roomName,
   agentName,
+  dispatchTicket,
 }: {
   deal: DealState;
   setDeal: (d: DealState) => void;
@@ -118,6 +120,7 @@ function SessionChrome({
   meetingCode?: string | null;
   roomName: string;
   agentName?: string;
+  dispatchTicket?: string | null;
 }) {
   const room = useRoomContext();
   const connection = useConnectionState();
@@ -202,13 +205,19 @@ function SessionChrome({
   const claraInCall = people.some((p) => p.role === "klara");
 
   const summonClara = useCallback(async () => {
+    if (!dispatchTicket) {
+      setSummonState("error");
+      setSummonError("Only the meeting host can summon Clara.");
+      return;
+    }
     setSummonState("summoning");
     setSummonError(null);
     try {
       const res = await fetch("/api/dispatch", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ room: roomName }),
+        credentials: "include",
+        body: JSON.stringify({ room: roomName, ticket: dispatchTicket }),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -219,11 +228,12 @@ function SessionChrome({
       setSummonState("error");
       setSummonError(e instanceof Error ? e.message : "Summon failed");
     }
-  }, [roomName]);
+  }, [dispatchTicket, roomName]);
 
-  // Auto-summon once if Clara has not joined shortly after connect.
+  // Auto-summon once if Clara has not joined shortly after connect (host only).
   useEffect(() => {
     if (connection !== ConnectionState.Connected) return;
+    if (!dispatchTicket) return;
     if (claraInCall || autoSummoned.current) return;
     const t = window.setTimeout(() => {
       if (autoSummoned.current) return;
@@ -231,7 +241,7 @@ function SessionChrome({
       void summonClara();
     }, 4500);
     return () => window.clearTimeout(t);
-  }, [claraInCall, connection, summonClara]);
+  }, [claraInCall, connection, dispatchTicket, summonClara]);
 
   return (
     <div className="session-grid">
@@ -335,7 +345,7 @@ function SessionChrome({
             <button type="button" onClick={() => setShowQuote(!showQuote)}>
               {showQuote ? "Hide quote panel" : "Show quote panel"}
             </button>
-            {!claraInCall && (
+            {!claraInCall && dispatchTicket && (
               <button
                 type="button"
                 onClick={() => {
@@ -388,7 +398,7 @@ function SessionChrome({
 function randomCode() {
   const alphabet = "abcdefghijklmnopqrstuvwxyz0123456789";
   let out = "";
-  for (let i = 0; i < 6; i += 1) {
+  for (let i = 0; i < 10; i += 1) {
     out += alphabet[Math.floor(Math.random() * alphabet.length)];
   }
   return out;
@@ -410,15 +420,17 @@ export function NegotiationRoom() {
     setError(null);
     try {
       const code = meetingCode.trim().toLowerCase();
-      if (code.length < 4) {
-        throw new Error("Meeting code must be at least 4 characters");
+      if (code.length < 8) {
+        throw new Error("Meeting code must be at least 8 characters");
       }
       const params = new URLSearchParams({
         room: code,
         role,
         host: mode === "host" ? "1" : "0",
       });
-      const res = await fetch(`/api/token?${params.toString()}`);
+      const res = await fetch(`/api/token?${params.toString()}`, {
+        credentials: "include",
+      });
       const data = await res.json();
       if (!res.ok) {
         throw new Error(data.error || "Could not mint LiveKit token");
@@ -487,7 +499,7 @@ export function NegotiationRoom() {
               <input
                 value={meetingCode}
                 onChange={(e) => setMeetingCode(e.target.value)}
-                placeholder="e.g. pitch7"
+                placeholder="e.g. pitch7demo"
                 spellCheck={false}
               />
             </label>
@@ -553,6 +565,7 @@ export function NegotiationRoom() {
         meetingCode={tokenInfo.meetingCode || meetingCode}
         roomName={tokenInfo.room}
         agentName={tokenInfo.agentName}
+        dispatchTicket={tokenInfo.dispatchTicket}
       />
     </LiveKitRoom>
   );
