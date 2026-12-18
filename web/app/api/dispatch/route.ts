@@ -3,9 +3,9 @@ import { NextRequest, NextResponse } from "next/server";
 
 import { getIdentity } from "../../../cursor/identity";
 import {
+  DEFAULT_AGENT_NAME,
   allowRate,
   attachSessionCookie,
-  canStartAgent,
   readOrCreateSessionId,
   verifyDispatchTicket,
 } from "../../../lib/sessionGate";
@@ -20,28 +20,12 @@ function sanitizeRoom(raw: string | null): string | null {
   return room;
 }
 
-/**
- * Summon Clara. Requires a host principal (signed-in viewer or demo host key)
- * plus a short-lived ticket minted only when that principal started the room.
- */
+/** Summon Clara if room-config dispatch missed — requires host session ticket. */
 export async function POST(req: NextRequest) {
-  const identity = await getIdentity(req);
+  await getIdentity(req);
   const { sessionId, setCookie } = readOrCreateSessionId(req);
-  const hostKey = req.headers.get("x-clara-host-key");
 
-  const gate = canStartAgent(identity, hostKey);
-  if (!gate.ok) {
-    const res = NextResponse.json(
-      {
-        error:
-          "To summon Clara, sign in to Grok Build or enter the demo host key.",
-      },
-      { status: 401, headers: { "cache-control": "private, no-store" } },
-    );
-    return attachSessionCookie(res, sessionId, setCookie);
-  }
-
-  if (!allowRate(`dispatch:${gate.principal}`, 4)) {
+  if (!allowRate(`dispatch:sid:${sessionId}`, 6)) {
     const res = NextResponse.json(
       { error: "Too many summon attempts. Try again later." },
       { status: 429, headers: { "cache-control": "private, no-store" } },
@@ -64,7 +48,7 @@ export async function POST(req: NextRequest) {
     return attachSessionCookie(res, sessionId, setCookie);
   }
 
-  if (!verifyDispatchTicket(ticket, room, gate.principal)) {
+  if (!verifyDispatchTicket(ticket, room, sessionId)) {
     const res = NextResponse.json(
       { error: "Invalid or expired summon ticket" },
       { status: 403, headers: { "cache-control": "private, no-store" } },
@@ -75,7 +59,7 @@ export async function POST(req: NextRequest) {
   const url = process.env.LIVEKIT_URL;
   const apiKey = process.env.LIVEKIT_API_KEY;
   const apiSecret = process.env.LIVEKIT_API_SECRET;
-  const agentName = process.env.LIVEKIT_AGENT_NAME || "clara-facilitator";
+  const agentName = process.env.LIVEKIT_AGENT_NAME || DEFAULT_AGENT_NAME;
 
   if (!url || !apiKey || !apiSecret) {
     const res = NextResponse.json(

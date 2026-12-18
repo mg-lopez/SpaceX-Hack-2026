@@ -33,7 +33,8 @@ logger = logging.getLogger("clara-agent")
 logger.setLevel(logging.INFO)
 
 PRODUCT_NAME = os.getenv("PRODUCT_NAME", "Clara")
-AGENT_NAME = os.getenv("LIVEKIT_AGENT_NAME", "clara-facilitator").strip() or "clara-facilitator"
+# Must match App Secret LIVEKIT_AGENT_NAME (currently "klara" on the live app).
+AGENT_NAME = os.getenv("LIVEKIT_AGENT_NAME", "klara").strip() or "klara"
 
 INSTRUCTIONS = f"""
 You are {PRODUCT_NAME}, an independent third-party facilitator on a live

@@ -111,7 +111,6 @@ function SessionChrome({
   roomName,
   agentName,
   dispatchTicket,
-  hostKey,
 }: {
   deal: DealState;
   setDeal: (d: DealState) => void;
@@ -122,7 +121,6 @@ function SessionChrome({
   roomName: string;
   agentName?: string;
   dispatchTicket?: string | null;
-  hostKey?: string;
 }) {
   const room = useRoomContext();
   const connection = useConnectionState();
@@ -215,13 +213,9 @@ function SessionChrome({
     setSummonState("summoning");
     setSummonError(null);
     try {
-      const headers: Record<string, string> = {
-        "content-type": "application/json",
-      };
-      if (hostKey) headers["x-clara-host-key"] = hostKey;
       const res = await fetch("/api/dispatch", {
         method: "POST",
-        headers,
+        headers: { "content-type": "application/json" },
         credentials: "include",
         body: JSON.stringify({ room: roomName, ticket: dispatchTicket }),
       });
@@ -234,7 +228,7 @@ function SessionChrome({
       setSummonState("error");
       setSummonError(e instanceof Error ? e.message : "Summon failed");
     }
-  }, [dispatchTicket, hostKey, roomName]);
+  }, [dispatchTicket, roomName]);
 
   // Auto-summon once if Clara has not joined shortly after connect (host only).
   useEffect(() => {
@@ -327,13 +321,9 @@ function SessionChrome({
                   Keep the quotation visible (panel or screen share) so Mazed can
                   see the numbers.
                 </p>
-                {!claraInCall && (
-                  <p className="stage__hint-agent">
-                    {PRODUCT_NAME} needs a running agent worker named{" "}
-                    <code>{agentName || "clara-facilitator"}</code>.
-                    {summonError ? ` ${summonError}` : ""}
-                  </p>
-                )}
+                {!claraInCall && summonError ? (
+                  <p className="stage__hint-agent">{summonError}</p>
+                ) : null}
               </div>
             )}
           </div>
@@ -420,28 +410,22 @@ export function NegotiationRoom() {
   const [role, setRole] = useState<Role>("buyer");
   const [meetingCode, setMeetingCode] = useState(randomCode);
   const [mode, setMode] = useState<"host" | "join">("host");
-  const [hostKey, setHostKey] = useState("");
 
   const start = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
       const code = meetingCode.trim().toLowerCase();
-      if (code.length < 8) {
-        throw new Error("Meeting code must be at least 8 characters");
+      if (code.length < 6) {
+        throw new Error("Meeting code must be at least 6 characters");
       }
       const params = new URLSearchParams({
         room: code,
         role,
         host: mode === "host" ? "1" : "0",
       });
-      const headers: Record<string, string> = {};
-      if (mode === "host" && hostKey.trim()) {
-        headers["x-clara-host-key"] = hostKey.trim();
-      }
       const res = await fetch(`/api/token?${params.toString()}`, {
         credentials: "include",
-        headers,
       });
       const data = await res.json();
       if (!res.ok) {
@@ -453,7 +437,7 @@ export function NegotiationRoom() {
     } finally {
       setLoading(false);
     }
-  }, [hostKey, meetingCode, mode, role]);
+  }, [meetingCode, mode, role]);
 
   if (pitchDemo) {
     return <PitchDemo onExit={() => setPitchDemo(false)} />;
@@ -515,23 +499,10 @@ export function NegotiationRoom() {
                 spellCheck={false}
               />
             </label>
-            {mode === "host" ? (
-              <label className="meet-code">
-                Demo host key
-                <input
-                  type="password"
-                  value={hostKey}
-                  onChange={(e) => setHostKey(e.target.value)}
-                  placeholder="Required on the public demo"
-                  autoComplete="off"
-                  spellCheck={false}
-                />
-              </label>
-            ) : null}
             <p className="fine-print">
-              Share the same code with your friend. Host starts first (brings in
-              Clara). Friend joins without the host key. Speak English cue lines —
-              Percept-1 beta is English-only; Spanish lines are for the story.
+              Share the same code with your friend. Host starts first — Clara
+              joins automatically. Speak English cue lines (Percept-1 beta is
+              English-only); Spanish lines are for the story.
             </p>
           </div>
 
@@ -591,7 +562,6 @@ export function NegotiationRoom() {
         roomName={tokenInfo.room}
         agentName={tokenInfo.agentName}
         dispatchTicket={tokenInfo.dispatchTicket}
-        hostKey={hostKey.trim() || undefined}
       />
     </LiveKitRoom>
   );

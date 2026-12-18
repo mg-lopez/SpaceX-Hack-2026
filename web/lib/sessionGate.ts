@@ -5,6 +5,9 @@ import { NextRequest, NextResponse } from "next/server";
 const COOKIE = "clara_sid";
 const TICKET_TTL_MS = 45 * 60 * 1000;
 
+/** LiveKit agent worker name — must match App Secret LIVEKIT_AGENT_NAME. */
+export const DEFAULT_AGENT_NAME = "klara";
+
 function signingKey(): string {
   const key = process.env.LIVEKIT_API_SECRET;
   if (!key) {
@@ -44,36 +47,10 @@ export function attachSessionCookie(
   return res;
 }
 
-/**
- * Demo host gate for a public app: either a verified Grok Build viewer
- * (private/team later) or the ADMIN_PASSWORD app secret.
- */
-export function canStartAgent(
-  identity: { verified: boolean; sub?: string },
-  hostKey: string | null,
-): { ok: true; principal: string } | { ok: false } {
-  if (identity.verified && identity.sub) {
-    return { ok: true, principal: `id:${identity.sub}` };
-  }
-  const expected = process.env.ADMIN_PASSWORD;
-  if (expected && hostKey && hostKey.length >= 4) {
-    try {
-      const a = Buffer.from(hostKey);
-      const b = Buffer.from(expected);
-      if (a.length === b.length && timingSafeEqual(a, b)) {
-        return { ok: true, principal: "hostkey" };
-      }
-    } catch {
-      // fall through
-    }
-  }
-  return { ok: false };
-}
-
-/** Short-lived capability to summon Clara into one room. */
-export function mintDispatchTicket(room: string, principal: string): string {
+/** Short-lived capability to summon Clara into one room (host session). */
+export function mintDispatchTicket(room: string, sessionId: string): string {
   const exp = Date.now() + TICKET_TTL_MS;
-  const payload = `${room}.${exp}.${principal}`;
+  const payload = `${room}.${exp}.${sessionId}`;
   const sig = createHmac("sha256", signingKey())
     .update(payload)
     .digest("base64url");
@@ -83,17 +60,17 @@ export function mintDispatchTicket(room: string, principal: string): string {
 export function verifyDispatchTicket(
   ticket: string,
   room: string,
-  principal: string,
+  sessionId: string,
 ): boolean {
   const parts = ticket.split(".");
   if (parts.length !== 4) return false;
-  const [ticketRoom, expRaw, ticketPrincipal, sig] = parts;
+  const [ticketRoom, expRaw, ticketSession, sig] = parts;
   if (ticketRoom !== room) return false;
-  if (ticketPrincipal !== principal) return false;
+  if (ticketSession !== sessionId) return false;
   const exp = Number(expRaw);
   if (!Number.isFinite(exp) || exp < Date.now()) return false;
 
-  const payload = `${ticketRoom}.${expRaw}.${ticketPrincipal}`;
+  const payload = `${ticketRoom}.${expRaw}.${ticketSession}`;
   const expected = createHmac("sha256", signingKey())
     .update(payload)
     .digest("base64url");
@@ -135,6 +112,6 @@ export function allowRate(
 export function sanitizeMeetingCode(raw: string | null): string | null {
   if (!raw) return null;
   const code = raw.trim().toLowerCase().replace(/[^a-z0-9-]/g, "");
-  if (code.length < 8 || code.length > 24) return null;
+  if (code.length < 6 || code.length > 24) return null;
   return code;
 }
