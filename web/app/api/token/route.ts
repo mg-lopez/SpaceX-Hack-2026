@@ -8,9 +8,8 @@ import { getIdentity } from "../../../cursor/identity";
 
 export const dynamic = "force-dynamic";
 
-/** Caps agent dispatches per caller key per hour (cost control). */
-const MAX_SIGNED_IN = 8;
-const MAX_ANON = 4;
+const MAX_SIGNED_IN = 12;
+const MAX_ANON = 8;
 const mintLog = new Map<string, number[]>();
 
 function allowMint(key: string, max: number): boolean {
@@ -26,15 +25,11 @@ function allowMint(key: string, max: number): boolean {
   return true;
 }
 
-function roomForKey(key: string): string {
-  const digest = createHash("sha256").update(key).digest("hex").slice(0, 12);
-  const nonce = randomBytes(3).toString("hex");
-  return `klara-${digest}-${nonce}`;
-}
-
-function participantForKey(key: string): string {
-  const digest = createHash("sha256").update(key).digest("hex").slice(0, 16);
-  return `buyer-${digest}`;
+function sanitizeMeetingCode(raw: string | null): string | null {
+  if (!raw) return null;
+  const code = raw.trim().toLowerCase().replace(/[^a-z0-9-]/g, "");
+  if (code.length < 4 || code.length > 24) return null;
+  return code;
 }
 
 function anonKey(req: NextRequest): string {
@@ -48,18 +43,12 @@ export async function GET(req: NextRequest) {
   const identity = await getIdentity(req);
 
   let callerKey: string;
-  let displayName = "UK Buyer";
   let maxTokens: number;
 
   if (identity.verified) {
     callerKey = `id:${identity.sub}`;
     maxTokens = MAX_SIGNED_IN;
-    if (identity.kind === "person" && identity.name) {
-      displayName = identity.name.slice(0, 64);
-    }
   } else {
-    // Public app visitors have no Cursor identity header — still allow demos
-    // with a stricter anonymous cap.
     callerKey = anonKey(req);
     maxTokens = MAX_ANON;
   }
@@ -86,13 +75,35 @@ export async function GET(req: NextRequest) {
     );
   }
 
-  const room = roomForKey(callerKey);
-  const participantId = participantForKey(callerKey);
+  const roleParam = req.nextUrl.searchParams.get("role");
+  const role =
+    roleParam === "factory" || roleParam === "buyer" ? roleParam : "buyer";
+  const host = req.nextUrl.searchParams.get("host") === "1";
+  const meetingCode = sanitizeMeetingCode(
+    req.nextUrl.searchParams.get("room"),
+  );
+
+  const room = meetingCode
+    ? `klara-meet-${meetingCode}`
+    : `klara-${createHash("sha256").update(callerKey).digest("hex").slice(0, 12)}-${randomBytes(3).toString("hex")}`;
+
+  const participantId = `${role}-${createHash("sha256")
+    .update(`${callerKey}:${role}:${room}`)
+    .digest("hex")
+    .slice(0, 10)}`;
+
+  const displayName =
+    role === "factory"
+      ? "China Factory"
+      : identity.verified && identity.kind === "person" && identity.name
+        ? identity.name.slice(0, 64)
+        : "UK Buyer";
 
   const at = new AccessToken(apiKey, apiSecret, {
     identity: participantId,
     name: displayName,
-    ttl: "30m",
+    metadata: JSON.stringify({ role }),
+    ttl: "45m",
   });
 
   at.addGrant({
@@ -103,13 +114,16 @@ export async function GET(req: NextRequest) {
     canPublishData: true,
   });
 
-  at.roomConfig = new RoomConfiguration({
-    agents: [
-      new RoomAgentDispatch({
-        agentName,
-      }),
-    ],
-  });
+  // Only the host token dispatches Mazed — avoids double agents when a friend joins.
+  if (host || !meetingCode) {
+    at.roomConfig = new RoomConfiguration({
+      agents: [
+        new RoomAgentDispatch({
+          agentName,
+        }),
+      ],
+    });
+  }
 
   const token = await at.toJwt();
 
@@ -120,6 +134,8 @@ export async function GET(req: NextRequest) {
       room,
       identity: participantId,
       agentName,
+      role,
+      meetingCode: meetingCode || null,
     },
     { headers: { "cache-control": "private, no-store" } },
   );

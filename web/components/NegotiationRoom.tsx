@@ -6,6 +6,7 @@ import {
   useConnectionState,
   useDataChannel,
   useLocalParticipant,
+  useParticipants,
   useRoomContext,
   useTracks,
   VideoTrack,
@@ -14,9 +15,16 @@ import { ConnectionState, RoomEvent, Track } from "livekit-client";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { PRODUCT_NAME, SCENARIO_BLURB } from "@/lib/brand";
+import {
+  CUE_LINES,
+  ROLE_META,
+  SPEAK_LINES,
+  type Role,
+} from "@/lib/briefings";
 import { INITIAL_DEAL, type DealState } from "@/lib/deal";
 import { FactoryQuote } from "./FactoryQuote";
 import { PitchDemo } from "./PitchDemo";
+import { RoleAvatar } from "./RoleAvatar";
 import { TermsBoard } from "./TermsBoard";
 
 type TokenPayload = {
@@ -24,6 +32,8 @@ type TokenPayload = {
   url: string;
   room: string;
   identity: string;
+  role?: Role;
+  meetingCode?: string | null;
 };
 
 function DealSync({ onDeal }: { onDeal: (deal: DealState) => void }) {
@@ -41,37 +51,54 @@ function DealSync({ onDeal }: { onDeal: (deal: DealState) => void }) {
   return null;
 }
 
+function participantRole(p: {
+  identity: string;
+  name?: string;
+  metadata?: string;
+}): Role | "klara" | "other" {
+  try {
+    if (p.metadata) {
+      const meta = JSON.parse(p.metadata) as { role?: string };
+      if (meta.role === "buyer" || meta.role === "factory") return meta.role;
+    }
+  } catch {
+    // ignore
+  }
+  if (p.identity.startsWith("buyer-")) return "buyer";
+  if (p.identity.startsWith("factory-")) return "factory";
+  if (/agent|klara|percept|mazed/i.test(p.identity + (p.name || ""))) {
+    return "klara";
+  }
+  return "other";
+}
+
 function SessionChrome({
   deal,
   setDeal,
   showQuote,
   setShowQuote,
+  role,
+  meetingCode,
 }: {
   deal: DealState;
   setDeal: (d: DealState) => void;
   showQuote: boolean;
   setShowQuote: (v: boolean) => void;
+  role: Role;
+  meetingCode?: string | null;
 }) {
   const room = useRoomContext();
   const connection = useConnectionState();
   const { localParticipant } = useLocalParticipant();
+  const participants = useParticipants();
   const tracks = useTracks([
     Track.Source.Camera,
     Track.Source.ScreenShare,
     Track.Source.Microphone,
   ]);
 
-  const screenShare = tracks.find(
-    (t) => t.source === Track.Source.ScreenShare && t.participant.isLocal,
-  );
-  const camera = tracks.find(
-    (t) => t.source === Track.Source.Camera && t.participant.isLocal,
-  );
-  const remoteVideo = tracks.find(
-    (t) =>
-      !t.participant.isLocal &&
-      (t.source === Track.Source.Camera || t.source === Track.Source.ScreenShare),
-  );
+  const screenShare = tracks.find((t) => t.source === Track.Source.ScreenShare);
+  const cameraTracks = tracks.filter((t) => t.source === Track.Source.Camera);
 
   const [micOn, setMicOn] = useState(true);
   const [camOn, setCamOn] = useState(false);
@@ -79,9 +106,7 @@ function SessionChrome({
   const [captions, setCaptions] = useState<string[]>([]);
 
   useEffect(() => {
-    const onTranscript = (
-      segments: { text?: string; final?: boolean }[],
-    ) => {
+    const onTranscript = (segments: { text?: string; final?: boolean }[]) => {
       const finals = segments
         .filter((s) => s.final && s.text?.trim())
         .map((s) => s.text!.trim());
@@ -119,6 +144,25 @@ function SessionChrome({
     return "Offline";
   }, [connection]);
 
+  const people = useMemo(() => {
+    const list = participants.map((p) => ({
+      id: p.identity,
+      name: p.name || p.identity,
+      role: participantRole(p),
+      isLocal: p.isLocal,
+    }));
+    // Ensure local role avatar even before metadata propagates
+    if (!list.some((p) => p.isLocal)) {
+      list.unshift({
+        id: localParticipant.identity,
+        name: localParticipant.name || ROLE_META[role].title,
+        role,
+        isLocal: true,
+      });
+    }
+    return list;
+  }, [participants, localParticipant, role]);
+
   return (
     <div className="session-grid">
       <DealSync onDeal={setDeal} />
@@ -127,35 +171,71 @@ function SessionChrome({
       <header className="session-top">
         <div>
           <p className="brand-mark">{PRODUCT_NAME}</p>
-          <p className="scenario-line">{SCENARIO_BLURB}</p>
+          <p className="scenario-line">
+            {SCENARIO_BLURB}
+            {meetingCode ? ` · code ${meetingCode}` : ""}
+          </p>
         </div>
-        <span className="live-pill" data-live={connection === ConnectionState.Connected}>
+        <span
+          className="live-pill"
+          data-live={connection === ConnectionState.Connected}
+        >
           {status}
         </span>
       </header>
 
       <div className="session-main">
         <section className="stage">
-          <div className="stage__video">
+          <div className="stage__video call-stage">
+            <div className="call-avatars">
+              {(["buyer", "klara", "factory"] as const).map((slot) => {
+                const person = people.find((p) => p.role === slot);
+                const cam = cameraTracks.find(
+                  (t) =>
+                    t.participant.identity === person?.id ||
+                    (slot === role && t.participant.isLocal),
+                );
+                return (
+                  <div key={slot} className="call-seat" data-role={slot}>
+                    {cam ? (
+                      <VideoTrack trackRef={cam} className="seat-video" />
+                    ) : (
+                      <RoleAvatar
+                        role={slot === "klara" ? "klara" : slot}
+                        size={88}
+                        active={Boolean(person) || slot === "klara"}
+                      />
+                    )}
+                    <p>
+                      {slot === "klara"
+                        ? `${PRODUCT_NAME} · Mazed`
+                        : person?.name ||
+                          (slot === "buyer" ? "UK Buyer" : "China Factory")}
+                    </p>
+                    <em>
+                      {slot === "klara"
+                        ? person
+                          ? "In call"
+                          : "Joining…"
+                        : person
+                          ? person.isLocal
+                            ? "You"
+                            : "Connected"
+                          : "Waiting…"}
+                    </em>
+                  </div>
+                );
+              })}
+            </div>
+
             {screenShare ? (
-              <VideoTrack trackRef={screenShare} className="fill-video" />
-            ) : remoteVideo ? (
-              <VideoTrack trackRef={remoteVideo} className="fill-video" />
-            ) : camera ? (
-              <VideoTrack trackRef={camera} className="fill-video" />
+              <VideoTrack trackRef={screenShare} className="share-video" />
             ) : (
-              <div className="stage__empty">
-                <p>Share the factory quotation so {PRODUCT_NAME} can see it.</p>
-                <button type="button" className="btn-primary" onClick={toggleShare}>
-                  Share screen
-                </button>
-                <button
-                  type="button"
-                  className="btn-ghost"
-                  onClick={() => setShowQuote(true)}
-                >
-                  Or show sample quote in panel
-                </button>
+              <div className="stage__hint">
+                <p>
+                  Keep the quotation visible (panel or screen share) so Mazed can
+                  see the numbers.
+                </p>
               </div>
             )}
           </div>
@@ -182,6 +262,24 @@ function SessionChrome({
               ))}
             </div>
           )}
+
+          <section className="briefing" aria-label="Your talking points">
+            <h3>Your lines · {ROLE_META[role].title}</h3>
+            <p className="briefing__note">
+              Speak the English lines out loud (Mazed Percept-1 is English-only
+              in beta). Chinese cues are for the pitch / your friend.
+            </p>
+            <ol>
+              {SPEAK_LINES[role].map((line) => (
+                <li key={line}>{line}</li>
+              ))}
+            </ol>
+            <ul className="briefing__cues">
+              {CUE_LINES[role].map((line) => (
+                <li key={line}>{line}</li>
+              ))}
+            </ul>
+          </section>
         </section>
 
         <aside className="side-rail">
@@ -193,6 +291,10 @@ function SessionChrome({
   );
 }
 
+function randomCode() {
+  return Math.random().toString(36).slice(2, 8);
+}
+
 export function NegotiationRoom() {
   const [tokenInfo, setTokenInfo] = useState<TokenPayload | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -200,12 +302,24 @@ export function NegotiationRoom() {
   const [deal, setDeal] = useState<DealState>(INITIAL_DEAL);
   const [showQuote, setShowQuote] = useState(true);
   const [pitchDemo, setPitchDemo] = useState(false);
+  const [role, setRole] = useState<Role>("buyer");
+  const [meetingCode, setMeetingCode] = useState(randomCode);
+  const [mode, setMode] = useState<"host" | "join">("host");
 
   const start = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch("/api/token");
+      const code = meetingCode.trim().toLowerCase();
+      if (code.length < 4) {
+        throw new Error("Meeting code must be at least 4 characters");
+      }
+      const params = new URLSearchParams({
+        room: code,
+        role,
+        host: mode === "host" ? "1" : "0",
+      });
+      const res = await fetch(`/api/token?${params.toString()}`);
       const data = await res.json();
       if (!res.ok) {
         throw new Error(data.error || "Could not mint LiveKit token");
@@ -216,7 +330,7 @@ export function NegotiationRoom() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [meetingCode, mode, role]);
 
   if (pitchDemo) {
     return <PitchDemo onExit={() => setPitchDemo(false)} />;
@@ -230,42 +344,92 @@ export function NegotiationRoom() {
           <p className="brand-mark brand-mark--hero">{PRODUCT_NAME}</p>
           <h1>Negotiate direct with the factory.</h1>
           <p className="lede">
-            A UK buyer and a China manufacturer on one call — no importer in the
-            middle. {PRODUCT_NAME} joins as a neutral third party: it hears the
-            discussion, sees the quotation, and helps both sides land clear
-            terms.
+            You and a friend join the same call — UK buyer and China factory.
+            {PRODUCT_NAME} (Mazed Percept-1) is the third participant: hears the
+            deal, sees the quotation, and crafts the compromise.
           </p>
-          <ul className="why-list">
-            <li>Skip middlemen — go straight to the source</li>
-            <li>Catch quote vs verbal mismatches live</li>
-            <li>Walk away with a bilingual draft of agreed terms</li>
-          </ul>
+
+          <div className="join-panel">
+            <div className="role-picks" role="group" aria-label="Choose role">
+              {(["buyer", "factory"] as Role[]).map((r) => (
+                <button
+                  key={r}
+                  type="button"
+                  className="role-pick"
+                  data-active={role === r}
+                  onClick={() => setRole(r)}
+                >
+                  <RoleAvatar role={r} size={56} active={role === r} />
+                  <span>{ROLE_META[r].title}</span>
+                  <em>{ROLE_META[r].subtitle}</em>
+                </button>
+              ))}
+            </div>
+
+            <div className="mode-picks">
+              <button
+                type="button"
+                data-active={mode === "host"}
+                onClick={() => setMode("host")}
+              >
+                Create meeting
+              </button>
+              <button
+                type="button"
+                data-active={mode === "join"}
+                onClick={() => setMode("join")}
+              >
+                Join friend
+              </button>
+            </div>
+
+            <label className="meet-code">
+              Meeting code
+              <input
+                value={meetingCode}
+                onChange={(e) => setMeetingCode(e.target.value)}
+                placeholder="e.g. pitch7"
+                spellCheck={false}
+              />
+            </label>
+            <p className="fine-print">
+              Share the same code with your friend. Host starts first (dispatches
+              Mazed). Speak the English cue lines — Percept-1 beta is English-only;
+              Chinese lines on-screen are for the story.
+            </p>
+          </div>
+
           <div className="welcome__actions">
             <button
               type="button"
               className="btn-primary btn-primary--lg"
-              onClick={() => setPitchDemo(true)}
-              data-testid="watch-pitch-demo"
+              onClick={start}
+              disabled={loading}
             >
-              Watch pitch demo
+              {loading
+                ? "Joining…"
+                : mode === "host"
+                  ? "Start as host"
+                  : "Join meeting"}
             </button>
             <button
               type="button"
               className="btn-secondary btn-primary--lg"
-              onClick={start}
-              disabled={loading}
+              onClick={() => setPitchDemo(true)}
+              data-testid="watch-pitch-demo"
             >
-              {loading ? "Joining…" : "Live negotiation"}
+              Avatar pitch demo
             </button>
           </div>
           {error ? <p className="error-line">{error}</p> : null}
-          <p className="fine-print">
-            Pitch demo plays the full UK↔China deal with Mazed in ~45s. Live
-            negotiation needs the Mac agent (`python agent.py dev`).
-          </p>
         </div>
         <div className="welcome__quote">
           <FactoryQuote />
+          <div className="avatar-row">
+            <RoleAvatar role="buyer" />
+            <RoleAvatar role="klara" active />
+            <RoleAvatar role="factory" />
+          </div>
         </div>
       </main>
     );
@@ -286,6 +450,8 @@ export function NegotiationRoom() {
         setDeal={setDeal}
         showQuote={showQuote}
         setShowQuote={setShowQuote}
+        role={(tokenInfo.role as Role) || role}
+        meetingCode={tokenInfo.meetingCode || meetingCode}
       />
     </LiveKitRoom>
   );
