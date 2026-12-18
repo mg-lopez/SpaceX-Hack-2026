@@ -201,10 +201,6 @@ export function NegotiationRoom() {
   const [showQuote, setShowQuote] = useState(true);
   const [pitchDemo, setPitchDemo] = useState(false);
 
-  if (pitchDemo) {
-    return <PitchDemo onExit={() => setPitchDemo(false)} />;
-  }
-
   const start = useCallback(async () => {
     setLoading(true);
     setError(null);
@@ -221,6 +217,10 @@ export function NegotiationRoom() {
       setLoading(false);
     }
   }, []);
+
+  if (pitchDemo) {
+    return <PitchDemo onExit={() => setPitchDemo(false)} />;
+  }
 
   if (!tokenInfo) {
     return (
