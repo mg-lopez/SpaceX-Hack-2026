@@ -4,6 +4,8 @@
 
 Hackathon demo for the **Mazed / Percept-1** track. Live app: https://klara.apps.grok.bot
 
+Watch Pitch Demo: https://youtu.be/GIWQo1qGYfQ
+
 **Clara** is a real-time video-call agent that joins international negotiations as an independent third participant. She combines multilingual listening, visual intelligence and commercial reasoning so counterparties catch mismatches early and leave with the same understanding of the deal.
 
 Participants can speak in their own languages while Clara keeps the commercial thread coherent. She listens, reads documents shared on screen, checks verbal asks against written quotations, and steps in when she sees conflicts or a workable compromise. Hearing the words is not enough; Clara is built to surface what a proposal means for price, volume, payment and risk.
