@@ -1,4 +1,6 @@
-# Clara — Intelligent negotiation facilitator
+# C.L.A.R.A — Cross-Language Agreement & Reasoning Assistantoss-Language Agreement & Reasoning Assistant
+
+<img width="1600" height="883" alt="image" src="https://github.com/user-attachments/assets/5611249c-ddcc-46d7-a782-27036dd818df" />
 
 Hackathon demo for the **Mazed / Percept-1** track. Live app: https://klara.apps.grok.bot
 
