@@ -5,6 +5,7 @@ import { getIdentity } from "../../../cursor/identity";
 import {
   allowRate,
   attachSessionCookie,
+  canStartAgent,
   readOrCreateSessionId,
   verifyDispatchTicket,
 } from "../../../lib/sessionGate";
@@ -20,19 +21,27 @@ function sanitizeRoom(raw: string | null): string | null {
 }
 
 /**
- * Summon Clara into a room. Requires a short-lived dispatch ticket minted
- * only for the host (or solo) session that created the room token.
+ * Summon Clara. Requires a host principal (signed-in viewer or demo host key)
+ * plus a short-lived ticket minted only when that principal started the room.
  */
 export async function POST(req: NextRequest) {
   const identity = await getIdentity(req);
   const { sessionId, setCookie } = readOrCreateSessionId(req);
+  const hostKey = req.headers.get("x-clara-host-key");
 
-  const rateKey = identity.verified
-    ? `dispatch:id:${identity.sub}`
-    : `dispatch:sid:${sessionId}`;
+  const gate = canStartAgent(identity, hostKey);
+  if (!gate.ok) {
+    const res = NextResponse.json(
+      {
+        error:
+          "To summon Clara, sign in to Grok Build or enter the demo host key.",
+      },
+      { status: 401, headers: { "cache-control": "private, no-store" } },
+    );
+    return attachSessionCookie(res, sessionId, setCookie);
+  }
 
-  // Tight cap: summon is for recovery, not free agent minting.
-  if (!allowRate(rateKey, 4, 60 * 60 * 1000)) {
+  if (!allowRate(`dispatch:${gate.principal}`, 4)) {
     const res = NextResponse.json(
       { error: "Too many summon attempts. Try again later." },
       { status: 429, headers: { "cache-control": "private, no-store" } },
@@ -55,7 +64,7 @@ export async function POST(req: NextRequest) {
     return attachSessionCookie(res, sessionId, setCookie);
   }
 
-  if (!verifyDispatchTicket(ticket, room, sessionId)) {
+  if (!verifyDispatchTicket(ticket, room, gate.principal)) {
     const res = NextResponse.json(
       { error: "Invalid or expired summon ticket" },
       { status: 403, headers: { "cache-control": "private, no-store" } },

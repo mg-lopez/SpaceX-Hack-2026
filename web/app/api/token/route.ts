@@ -8,6 +8,7 @@ import { getIdentity } from "../../../cursor/identity";
 import {
   allowRate,
   attachSessionCookie,
+  canStartAgent,
   mintDispatchTicket,
   readOrCreateSessionId,
   sanitizeMeetingCode,
@@ -15,32 +16,13 @@ import {
 
 export const dynamic = "force-dynamic";
 
-const MAX_SIGNED_IN = 12;
-const MAX_ANON = 6;
+const MAX_AGENT_PER_PRINCIPAL = 10;
+const MAX_JOIN_ANON = 8;
+const MAX_AGENT_GLOBAL = 40;
 
 export async function GET(req: NextRequest) {
   const identity = await getIdentity(req);
   const { sessionId, setCookie } = readOrCreateSessionId(req);
-
-  let callerKey: string;
-  let maxTokens: number;
-
-  if (identity.verified) {
-    callerKey = `id:${identity.sub}`;
-    maxTokens = MAX_SIGNED_IN;
-  } else {
-    // Rate-limit by server-issued httpOnly cookie — not client headers.
-    callerKey = `sid:${sessionId}`;
-    maxTokens = MAX_ANON;
-  }
-
-  if (!allowRate(`mint:${callerKey}`, maxTokens)) {
-    const res = NextResponse.json(
-      { error: "Too many negotiation sessions. Try again later." },
-      { status: 429, headers: { "cache-control": "private, no-store" } },
-    );
-    return attachSessionCookie(res, sessionId, setCookie);
-  }
 
   const url = process.env.LIVEKIT_URL;
   const apiKey = process.env.LIVEKIT_API_KEY;
@@ -61,10 +43,11 @@ export async function GET(req: NextRequest) {
   const roleParam = req.nextUrl.searchParams.get("role");
   const role =
     roleParam === "factory" || roleParam === "buyer" ? roleParam : "buyer";
-  const host = req.nextUrl.searchParams.get("host") === "1";
+  const wantsHost = req.nextUrl.searchParams.get("host") === "1";
   const meetingCode = sanitizeMeetingCode(
     req.nextUrl.searchParams.get("room"),
   );
+  const hostKey = req.headers.get("x-clara-host-key");
 
   if (req.nextUrl.searchParams.get("room") && !meetingCode) {
     const res = NextResponse.json(
@@ -76,6 +59,57 @@ export async function GET(req: NextRequest) {
     );
     return attachSessionCookie(res, sessionId, setCookie);
   }
+
+  // Only a verified viewer or the demo host key may start Clara.
+  const wantsAgent = wantsHost || !meetingCode;
+  let principal: string | null = null;
+  let canDispatch = false;
+
+  if (wantsAgent) {
+    const gate = canStartAgent(identity, hostKey);
+    if (!gate.ok) {
+      const res = NextResponse.json(
+        {
+          error:
+            "To start Clara, sign in to Grok Build or enter the demo host key.",
+        },
+        { status: 401, headers: { "cache-control": "private, no-store" } },
+      );
+      return attachSessionCookie(res, sessionId, setCookie);
+    }
+    principal = gate.principal;
+    if (!allowRate(`agent:${principal}`, MAX_AGENT_PER_PRINCIPAL)) {
+      const res = NextResponse.json(
+        { error: "Too many Clara sessions for this host. Try again later." },
+        { status: 429, headers: { "cache-control": "private, no-store" } },
+      );
+      return attachSessionCookie(res, sessionId, setCookie);
+    }
+    if (!allowRate("agent:global", MAX_AGENT_GLOBAL)) {
+      const res = NextResponse.json(
+        { error: "Demo capacity reached. Try again later." },
+        { status: 429, headers: { "cache-control": "private, no-store" } },
+      );
+      return attachSessionCookie(res, sessionId, setCookie);
+    }
+    canDispatch = true;
+  } else {
+    // Join-only: no agent. Cap anonymous joins by verified id when present.
+    const joinKey = identity.verified
+      ? `join:id:${identity.sub}`
+      : `join:sid:${sessionId}`;
+    if (!allowRate(joinKey, MAX_JOIN_ANON)) {
+      const res = NextResponse.json(
+        { error: "Too many joins. Try again later." },
+        { status: 429, headers: { "cache-control": "private, no-store" } },
+      );
+      return attachSessionCookie(res, sessionId, setCookie);
+    }
+  }
+
+  const callerKey =
+    principal ||
+    (identity.verified ? `id:${identity.sub}` : `sid:${sessionId}`);
 
   const room = meetingCode
     ? `clara-meet-${meetingCode}`
@@ -108,9 +142,7 @@ export async function GET(req: NextRequest) {
     canPublishData: true,
   });
 
-  // Host (or solo room) dispatches Clara — avoids double agents when a friend joins.
-  const canDispatch = host || !meetingCode;
-  if (canDispatch) {
+  if (canDispatch && principal) {
     at.roomConfig = new RoomConfiguration({
       agents: [
         new RoomAgentDispatch({
@@ -121,9 +153,8 @@ export async function GET(req: NextRequest) {
   }
 
   const token = await at.toJwt();
-  const dispatchTicket = canDispatch
-    ? mintDispatchTicket(room, sessionId)
-    : null;
+  const dispatchTicket =
+    canDispatch && principal ? mintDispatchTicket(room, principal) : null;
 
   const res = NextResponse.json(
     {
@@ -135,6 +166,7 @@ export async function GET(req: NextRequest) {
       role,
       meetingCode: meetingCode || null,
       dispatchTicket,
+      principal: canDispatch ? principal : null,
     },
     { headers: { "cache-control": "private, no-store" } },
   );

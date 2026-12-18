@@ -6,11 +6,11 @@ const COOKIE = "clara_sid";
 const TICKET_TTL_MS = 45 * 60 * 1000;
 
 function signingKey(): string {
-  return (
-    process.env.LIVEKIT_API_SECRET ||
-    process.env.LIVEKIT_API_KEY ||
-    "clara-dev-only-signing-key"
-  );
+  const key = process.env.LIVEKIT_API_SECRET;
+  if (!key) {
+    throw new Error("LIVEKIT_API_SECRET is required to sign dispatch tickets");
+  }
+  return key;
 }
 
 export function readOrCreateSessionId(req: NextRequest): {
@@ -36,7 +36,6 @@ export function attachSessionCookie(
     res.cookies.set(COOKIE, sessionId, {
       httpOnly: true,
       sameSite: "lax",
-      // Published app is HTTPS; allow plain HTTP only for local next dev.
       secure: process.env.NODE_ENV === "production",
       path: "/",
       maxAge: 60 * 60 * 24 * 7,
@@ -45,10 +44,36 @@ export function attachSessionCookie(
   return res;
 }
 
+/**
+ * Demo host gate for a public app: either a verified Grok Build viewer
+ * (private/team later) or the ADMIN_PASSWORD app secret.
+ */
+export function canStartAgent(
+  identity: { verified: boolean; sub?: string },
+  hostKey: string | null,
+): { ok: true; principal: string } | { ok: false } {
+  if (identity.verified && identity.sub) {
+    return { ok: true, principal: `id:${identity.sub}` };
+  }
+  const expected = process.env.ADMIN_PASSWORD;
+  if (expected && hostKey && hostKey.length >= 4) {
+    try {
+      const a = Buffer.from(hostKey);
+      const b = Buffer.from(expected);
+      if (a.length === b.length && timingSafeEqual(a, b)) {
+        return { ok: true, principal: "hostkey" };
+      }
+    } catch {
+      // fall through
+    }
+  }
+  return { ok: false };
+}
+
 /** Short-lived capability to summon Clara into one room. */
-export function mintDispatchTicket(room: string, sessionId: string): string {
+export function mintDispatchTicket(room: string, principal: string): string {
   const exp = Date.now() + TICKET_TTL_MS;
-  const payload = `${room}.${exp}.${sessionId}`;
+  const payload = `${room}.${exp}.${principal}`;
   const sig = createHmac("sha256", signingKey())
     .update(payload)
     .digest("base64url");
@@ -58,17 +83,17 @@ export function mintDispatchTicket(room: string, sessionId: string): string {
 export function verifyDispatchTicket(
   ticket: string,
   room: string,
-  sessionId: string,
+  principal: string,
 ): boolean {
   const parts = ticket.split(".");
   if (parts.length !== 4) return false;
-  const [ticketRoom, expRaw, ticketSession, sig] = parts;
+  const [ticketRoom, expRaw, ticketPrincipal, sig] = parts;
   if (ticketRoom !== room) return false;
-  if (ticketSession !== sessionId) return false;
+  if (ticketPrincipal !== principal) return false;
   const exp = Number(expRaw);
   if (!Number.isFinite(exp) || exp < Date.now()) return false;
 
-  const payload = `${ticketRoom}.${expRaw}.${ticketSession}`;
+  const payload = `${ticketRoom}.${expRaw}.${ticketPrincipal}`;
   const expected = createHmac("sha256", signingKey())
     .update(payload)
     .digest("base64url");
@@ -97,7 +122,6 @@ export function allowRate(
   recent.push(now);
   windows.set(key, recent);
 
-  // Bound memory: drop stale keys occasionally
   if (windows.size > 5000) {
     for (const [k, times] of windows) {
       const keep = times.filter((t) => now - t < windowMs);
@@ -111,7 +135,6 @@ export function allowRate(
 export function sanitizeMeetingCode(raw: string | null): string | null {
   if (!raw) return null;
   const code = raw.trim().toLowerCase().replace(/[^a-z0-9-]/g, "");
-  // 8+ chars so codes are hard to guess for a public demo
   if (code.length < 8 || code.length > 24) return null;
   return code;
 }

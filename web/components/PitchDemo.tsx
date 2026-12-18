@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { PRODUCT_NAME, SCENARIO_BLURB } from "@/lib/brand";
 import { INITIAL_DEAL, type DealState } from "@/lib/deal";
@@ -24,6 +24,12 @@ export function PitchDemo({ onExit }: { onExit: () => void }) {
   const [phase, setPhase] = useState<"connecting" | "live" | "done">(
     "connecting",
   );
+  const transcriptRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const el = transcriptRef.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [lines]);
 
   useEffect(() => {
     const start = performance.now();
@@ -108,7 +114,11 @@ export function PitchDemo({ onExit }: { onExit: () => void }) {
               />
             </div>
 
-            <div className="pitch-demo__transcript" aria-live="polite">
+            <div
+              className="pitch-demo__transcript"
+              aria-live="polite"
+              ref={transcriptRef}
+            >
               {lines.length === 0 ? (
                 <p className="pitch-demo__waiting">
                   Mazed joining the room as a third participant…
