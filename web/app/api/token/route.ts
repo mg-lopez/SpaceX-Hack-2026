@@ -1,7 +1,10 @@
 import { createHash, randomBytes } from "node:crypto";
 
-import { RoomAgentDispatch, RoomConfiguration } from "@livekit/protocol";
-import { AccessToken } from "livekit-server-sdk";
+import {
+  AccessToken,
+  AgentDispatchClient,
+  RoomServiceClient,
+} from "livekit-server-sdk";
 import { NextRequest, NextResponse } from "next/server";
 
 import { getIdentity } from "../../../cursor/identity";
@@ -18,6 +21,48 @@ export const dynamic = "force-dynamic";
 
 const MAX_SIGNED_IN = 20;
 const MAX_ANON = 12;
+
+async function ensureSingleAgent(
+  url: string,
+  apiKey: string,
+  apiSecret: string,
+  room: string,
+  agentName: string,
+): Promise<{ dispatchId: string | null; created: boolean }> {
+  const rooms = new RoomServiceClient(url, apiKey, apiSecret);
+  await rooms.createRoom({
+    name: room,
+    emptyTimeout: 60 * 15,
+    maxParticipants: 8,
+  });
+
+  const client = new AgentDispatchClient(url, apiKey, apiSecret);
+  let existing: Awaited<ReturnType<typeof client.listDispatch>> = [];
+  try {
+    existing = await client.listDispatch(room);
+  } catch {
+    existing = [];
+  }
+  const forAgent = existing.filter((d) => d.agentName === agentName);
+
+  // Keep the oldest; delete extras that cause multi-voice glitches.
+  if (forAgent.length > 0) {
+    const [, ...extras] = forAgent;
+    for (const d of extras) {
+      try {
+        await client.deleteDispatch(d.id, room);
+      } catch {
+        // best-effort cleanup
+      }
+    }
+    return { dispatchId: forAgent[0].id, created: false };
+  }
+
+  const dispatch = await client.createDispatch(room, agentName, {
+    metadata: JSON.stringify({ product: "Clara", role: "facilitator" }),
+  });
+  return { dispatchId: dispatch.id, created: true };
+}
 
 export async function GET(req: NextRequest) {
   const identity = await getIdentity(req);
@@ -101,16 +146,28 @@ export async function GET(req: NextRequest) {
     canPublishData: true,
   });
 
-  // Host (or solo room) dispatches Clara immediately on connect.
+  // One explicit dispatch for the host — never RoomAgentDispatch (that stacked
+  // multiple Claras and made her sound like a crowd).
+  let dispatchId: string | null = null;
   const canDispatch = host || !meetingCode;
   if (canDispatch) {
-    at.roomConfig = new RoomConfiguration({
-      agents: [
-        new RoomAgentDispatch({
-          agentName,
-        }),
-      ],
-    });
+    try {
+      const ensured = await ensureSingleAgent(
+        url,
+        apiKey,
+        apiSecret,
+        room,
+        agentName,
+      );
+      dispatchId = ensured.dispatchId;
+    } catch (e) {
+      const message = e instanceof Error ? e.message : "Agent dispatch failed";
+      const res = NextResponse.json(
+        { error: message },
+        { status: 502, headers: { "cache-control": "private, no-store" } },
+      );
+      return attachSessionCookie(res, sessionId, setCookie);
+    }
   }
 
   const token = await at.toJwt();
@@ -128,6 +185,7 @@ export async function GET(req: NextRequest) {
       role,
       meetingCode: meetingCode || null,
       dispatchTicket,
+      dispatchId,
     },
     { headers: { "cache-control": "private, no-store" } },
   );

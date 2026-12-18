@@ -110,6 +110,27 @@ async def clara_facilitator(ctx: agents.JobContext) -> None:
     reset_deal()
     logger.info("starting %s session in room %s as agent %s", PRODUCT_NAME, ctx.room.name, AGENT_NAME)
 
+    await ctx.connect()
+
+    # Brief wait so a racing twin job is visible before we greet.
+    import asyncio
+
+    await asyncio.sleep(1.2)
+    twins = [
+        p.identity
+        for p in ctx.room.remote_participants.values()
+        if (p.identity or "").startswith("agent-")
+        and p.identity != ctx.room.local_participant.identity
+    ]
+    if twins:
+        logger.warning(
+            "duplicate agent(s) already in %s: %s — shutting down this job",
+            ctx.room.name,
+            twins,
+        )
+        ctx.shutdown(reason="duplicate agent")
+        return
+
     session = AgentSession(
         llm=mazed.realtime.RealtimeModel(
             voice="sophie",
@@ -143,11 +164,12 @@ async def clara_facilitator(ctx: agents.JobContext) -> None:
 
     await session.generate_reply(
         instructions=(
-            f"Greet briefly as {PRODUCT_NAME}, the independent facilitator. "
+            f"Greet briefly as {PRODUCT_NAME}, the independent facilitator — "
+            "one short welcome only, do not repeat yourself. "
             "State that this is a direct-sourcing call: English buyer and "
             "Spanish seller, no middleman. Ask the buyer to share the seller "
             "quotation on screen if it is not visible, then invite them to "
-            "state the terms they want."
+            "state the terms they want. Stay quiet until someone speaks."
         )
     )
 

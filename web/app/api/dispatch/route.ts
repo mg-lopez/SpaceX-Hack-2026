@@ -20,12 +20,12 @@ function sanitizeRoom(raw: string | null): string | null {
   return room;
 }
 
-/** Summon Clara if room-config dispatch missed — requires host session ticket. */
+/** Summon Clara only if none is already dispatched for this room. */
 export async function POST(req: NextRequest) {
   await getIdentity(req);
   const { sessionId, setCookie } = readOrCreateSessionId(req);
 
-  if (!allowRate(`dispatch:sid:${sessionId}`, 6)) {
+  if (!allowRate(`dispatch:sid:${sessionId}`, 3)) {
     const res = NextResponse.json(
       { error: "Too many summon attempts. Try again later." },
       { status: 429, headers: { "cache-control": "private, no-store" } },
@@ -71,6 +71,31 @@ export async function POST(req: NextRequest) {
 
   try {
     const client = new AgentDispatchClient(url, apiKey, apiSecret);
+    const existing = await client.listDispatch(room);
+    const forAgent = existing.filter((d) => d.agentName === agentName);
+
+    if (forAgent.length > 0) {
+      const [keep, ...extras] = forAgent;
+      for (const d of extras) {
+        try {
+          await client.deleteDispatch(d.id, room);
+        } catch {
+          // best-effort
+        }
+      }
+      const res = NextResponse.json(
+        {
+          ok: true,
+          room,
+          agentName,
+          dispatchId: keep.id,
+          alreadyPresent: true,
+        },
+        { headers: { "cache-control": "private, no-store" } },
+      );
+      return attachSessionCookie(res, sessionId, setCookie);
+    }
+
     const dispatch = await client.createDispatch(room, agentName, {
       metadata: JSON.stringify({ product: "Clara", role: "facilitator" }),
     });
@@ -80,6 +105,7 @@ export async function POST(req: NextRequest) {
         room,
         agentName,
         dispatchId: dispatch.id,
+        alreadyPresent: false,
       },
       { headers: { "cache-control": "private, no-store" } },
     );

@@ -17,7 +17,7 @@ import {
   RoomEvent,
   Track,
 } from "livekit-client";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { PRODUCT_NAME, SCENARIO_BLURB } from "@/lib/brand";
 import {
@@ -143,7 +143,6 @@ function SessionChrome({
     "idle" | "summoning" | "ok" | "error"
   >("idle");
   const [summonError, setSummonError] = useState<string | null>(null);
-  const autoSummoned = useRef(false);
 
   useEffect(() => {
     const onTranscript = (segments: { text?: string; final?: boolean }[]) => {
@@ -230,18 +229,8 @@ function SessionChrome({
     }
   }, [dispatchTicket, roomName]);
 
-  // Auto-summon once if Clara has not joined shortly after connect (host only).
-  useEffect(() => {
-    if (connection !== ConnectionState.Connected) return;
-    if (!dispatchTicket) return;
-    if (claraInCall || autoSummoned.current) return;
-    const t = window.setTimeout(() => {
-      if (autoSummoned.current) return;
-      autoSummoned.current = true;
-      void summonClara();
-    }, 4500);
-    return () => window.clearTimeout(t);
-  }, [claraInCall, connection, dispatchTicket, summonClara]);
+  // No auto-summon — host token already creates exactly one agent dispatch.
+  // Extra summons stacked voices and made Clara sound like a crowd.
 
   return (
     <div className="session-grid">
@@ -345,7 +334,6 @@ function SessionChrome({
               <button
                 type="button"
                 onClick={() => {
-                  autoSummoned.current = true;
                   void summonClara();
                 }}
                 disabled={summonState === "summoning"}
