@@ -1,4 +1,4 @@
-import { createHash, randomBytes } from "node:crypto";
+import { createHash } from "node:crypto";
 
 import {
   AccessToken,
@@ -12,6 +12,9 @@ import {
   DEFAULT_AGENT_NAME,
   allowRate,
   attachSessionCookie,
+  claimRoomHost,
+  clientIp,
+  isSameOriginPageRequest,
   mintDispatchTicket,
   readOrCreateSessionId,
   sanitizeMeetingCode,
@@ -19,8 +22,8 @@ import {
 
 export const dynamic = "force-dynamic";
 
-const MAX_SIGNED_IN = 20;
-const MAX_ANON = 12;
+const MAX_PER_IP = 8;
+const MAX_DISPATCH_GLOBAL = 40;
 
 async function ensureSingleAgent(
   url: string,
@@ -64,16 +67,24 @@ async function ensureSingleAgent(
   return { dispatchId: dispatch.id, created: true };
 }
 
-export async function GET(req: NextRequest) {
+export async function POST(req: NextRequest) {
   const identity = await getIdentity(req);
   const { sessionId, setCookie } = readOrCreateSessionId(req);
 
+  if (!isSameOriginPageRequest(req)) {
+    const res = NextResponse.json(
+      { error: "Open the app in the browser to start a call." },
+      { status: 403, headers: { "cache-control": "private, no-store" } },
+    );
+    return attachSessionCookie(res, sessionId, setCookie);
+  }
+
+  const ip = clientIp(req);
   const callerKey = identity.verified
     ? `id:${identity.sub}`
-    : `sid:${sessionId}`;
-  const maxTokens = identity.verified ? MAX_SIGNED_IN : MAX_ANON;
+    : `ip:${ip}`;
 
-  if (!allowRate(`mint:${callerKey}`, maxTokens)) {
+  if (!allowRate(`mint:${callerKey}`, MAX_PER_IP)) {
     const res = NextResponse.json(
       { error: "Too many negotiation sessions. Try again later." },
       { status: 429, headers: { "cache-control": "private, no-store" } },
@@ -97,27 +108,31 @@ export async function GET(req: NextRequest) {
     return attachSessionCookie(res, sessionId, setCookie);
   }
 
-  const roleParam = req.nextUrl.searchParams.get("role");
+  const body = (await req.json().catch(() => ({}))) as {
+    room?: string;
+    role?: string;
+    host?: boolean | string | number;
+  };
+  const roleParam = typeof body.role === "string" ? body.role : "";
   const role =
     roleParam === "factory" || roleParam === "buyer" ? roleParam : "buyer";
-  const host = req.nextUrl.searchParams.get("host") === "1";
+  const wantsHost = body.host === true || body.host === "1" || body.host === 1;
   const meetingCode = sanitizeMeetingCode(
-    req.nextUrl.searchParams.get("room"),
+    typeof body.room === "string" ? body.room : null,
   );
 
-  if (req.nextUrl.searchParams.get("room") && !meetingCode) {
+  if (!meetingCode) {
     const res = NextResponse.json(
       {
-        error: "Meeting code must be 6–24 letters or numbers.",
+        error: "Meeting code must be 8–24 letters or numbers.",
       },
       { status: 400, headers: { "cache-control": "private, no-store" } },
     );
     return attachSessionCookie(res, sessionId, setCookie);
   }
 
-  const room = meetingCode
-    ? `clara-meet-${meetingCode}`
-    : `clara-${createHash("sha256").update(callerKey).digest("hex").slice(0, 12)}-${randomBytes(3).toString("hex")}`;
+  const room = `clara-meet-${meetingCode}`;
+  const isHost = wantsHost && claimRoomHost(room, sessionId);
 
   const participantId = `${role}-${createHash("sha256")
     .update(`${callerKey}:${role}:${room}`)
@@ -143,14 +158,21 @@ export async function GET(req: NextRequest) {
     room,
     canPublish: true,
     canSubscribe: true,
-    canPublishData: true,
+    // Humans never send deal packets; only Clara's agent worker does.
+    canPublishData: false,
   });
 
-  // One explicit dispatch for the host — never RoomAgentDispatch (that stacked
-  // multiple Claras and made her sound like a crowd).
+  // One explicit dispatch for the first host only — never mint rooms or
+  // agents for anonymous callers without a meeting code.
   let dispatchId: string | null = null;
-  const canDispatch = host || !meetingCode;
-  if (canDispatch) {
+  if (isHost) {
+    if (!allowRate("dispatch:global", MAX_DISPATCH_GLOBAL)) {
+      const res = NextResponse.json(
+        { error: "Clara is at capacity. Try again later." },
+        { status: 429, headers: { "cache-control": "private, no-store" } },
+      );
+      return attachSessionCookie(res, sessionId, setCookie);
+    }
     try {
       const ensured = await ensureSingleAgent(
         url,
@@ -171,7 +193,7 @@ export async function GET(req: NextRequest) {
   }
 
   const token = await at.toJwt();
-  const dispatchTicket = canDispatch
+  const dispatchTicket = isHost
     ? mintDispatchTicket(room, sessionId)
     : null;
 

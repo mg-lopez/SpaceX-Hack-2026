@@ -11,7 +11,7 @@
 3. Open the live app
 
 ## Steps
-1. **You (host):** English Buyer → Create meeting → code (6+ chars) → **Start as host** — Clara joins automatically
+1. **You (host):** English Buyer → Create meeting → code (8+ chars) → **Start as host** — Clara joins automatically
 2. **Friend:** Spanish Seller → Join friend → same code → Join meeting
 3. Keep the quote visible; take turns — buyer English, seller Spanish
 4. If Clara is slow, tap **Summon Clara** (only if she is not already In call)
