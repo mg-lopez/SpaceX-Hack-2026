@@ -4,45 +4,67 @@ import { RoomAgentDispatch, RoomConfiguration } from "@livekit/protocol";
 import { AccessToken } from "livekit-server-sdk";
 import { NextRequest, NextResponse } from "next/server";
 
-import { requireIdentity } from "../../../cursor/identity";
+import { getIdentity } from "../../../cursor/identity";
 
 export const dynamic = "force-dynamic";
 
-/** Simple per-viewer mint cap to limit agent session spend. */
-const MAX_TOKENS_PER_HOUR = 8;
+/** Caps agent dispatches per caller key per hour (cost control). */
+const MAX_SIGNED_IN = 8;
+const MAX_ANON = 4;
 const mintLog = new Map<string, number[]>();
 
-function allowMint(viewerSub: string): boolean {
+function allowMint(key: string, max: number): boolean {
   const now = Date.now();
   const windowMs = 60 * 60 * 1000;
-  const recent = (mintLog.get(viewerSub) || []).filter((t) => now - t < windowMs);
-  if (recent.length >= MAX_TOKENS_PER_HOUR) {
-    mintLog.set(viewerSub, recent);
+  const recent = (mintLog.get(key) || []).filter((t) => now - t < windowMs);
+  if (recent.length >= max) {
+    mintLog.set(key, recent);
     return false;
   }
   recent.push(now);
-  mintLog.set(viewerSub, recent);
+  mintLog.set(key, recent);
   return true;
 }
 
-function roomForViewer(viewerSub: string): string {
-  const digest = createHash("sha256").update(viewerSub).digest("hex").slice(0, 12);
+function roomForKey(key: string): string {
+  const digest = createHash("sha256").update(key).digest("hex").slice(0, 12);
   const nonce = randomBytes(3).toString("hex");
   return `klara-${digest}-${nonce}`;
 }
 
-function identityForViewer(viewerSub: string): string {
-  const digest = createHash("sha256").update(viewerSub).digest("hex").slice(0, 16);
+function participantForKey(key: string): string {
+  const digest = createHash("sha256").update(key).digest("hex").slice(0, 16);
   return `buyer-${digest}`;
 }
 
+function anonKey(req: NextRequest): string {
+  const forwarded = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim();
+  const ip = forwarded || "unknown";
+  const ua = req.headers.get("user-agent") || "";
+  return `anon:${createHash("sha256").update(`${ip}|${ua}`).digest("hex").slice(0, 24)}`;
+}
+
 export async function GET(req: NextRequest) {
-  const identity = await requireIdentity(req);
-  if (identity instanceof Response) {
-    return identity;
+  const identity = await getIdentity(req);
+
+  let callerKey: string;
+  let displayName = "UK Buyer";
+  let maxTokens: number;
+
+  if (identity.verified) {
+    callerKey = `id:${identity.sub}`;
+    maxTokens = MAX_SIGNED_IN;
+    if (identity.kind === "person" && identity.name) {
+      displayName = identity.name.slice(0, 64);
+    }
+  } else {
+    // Public app visitors have no Cursor identity header — still allow demos
+    // with a stricter anonymous cap.
+    callerKey = anonKey(req);
+    maxTokens = MAX_ANON;
   }
 
-  if (!allowMint(identity.sub)) {
+  if (!allowMint(callerKey, maxTokens)) {
     return NextResponse.json(
       { error: "Too many negotiation sessions. Try again later." },
       { status: 429, headers: { "cache-control": "private, no-store" } },
@@ -58,19 +80,14 @@ export async function GET(req: NextRequest) {
     return NextResponse.json(
       {
         error:
-          "LiveKit is not configured on the server yet. Local demo: set LIVEKIT_* in web/.env.local.",
+          "LiveKit is not configured. Set LIVEKIT_URL, LIVEKIT_API_KEY, and LIVEKIT_API_SECRET.",
       },
       { status: 503, headers: { "cache-control": "private, no-store" } },
     );
   }
 
-  // Room and participant identity are server-chosen only (never from query params).
-  const room = roomForViewer(identity.sub);
-  const participantId = identityForViewer(identity.sub);
-  const displayName =
-    identity.kind === "person" && identity.name
-      ? identity.name.slice(0, 64)
-      : "UK Buyer";
+  const room = roomForKey(callerKey);
+  const participantId = participantForKey(callerKey);
 
   const at = new AccessToken(apiKey, apiSecret, {
     identity: participantId,
