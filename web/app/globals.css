@@ -12,8 +12,8 @@
   --warn: #9a6b1f;
   --danger: #8f2f2f;
   --shadow: 0 24px 60px rgba(26, 23, 20, 0.18);
-  --font-display: var(--font-fraunces), "Times New Roman", serif;
-  --font-body: var(--font-manrope), "Segoe UI", sans-serif;
+  --font-display: Georgia, "Times New Roman", serif;
+  --font-body: "Segoe UI", system-ui, sans-serif;
 }
 
 * {
