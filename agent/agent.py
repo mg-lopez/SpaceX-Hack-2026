@@ -1,8 +1,8 @@
-"""Klara — Mazed Percept-1 negotiation facilitator.
+"""Clara — Mazed Percept-1 negotiation facilitator.
 
-Demo scenario: UK buyer sources wireless headphones direct from a China
-factory (no importer middleman) and negotiates price / MOQ / payment while
-sharing the factory quotation on screen.
+Demo scenario: English buyer sources wireless headphones direct from a Spanish
+OEM seller (no importer middleman) and negotiates price / MOQ / payment while
+sharing the seller quotation on screen.
 """
 
 from __future__ import annotations
@@ -25,24 +25,25 @@ from tools import (
     record_term,
 )
 
-load_dotenv(".env.local")
-load_dotenv()
+# Override=True so local .env.local wins over inherited Cloud Agent secrets.
+load_dotenv(".env.local", override=True)
+load_dotenv(override=False)
 
-logger = logging.getLogger("klara-agent")
+logger = logging.getLogger("clara-agent")
 logger.setLevel(logging.INFO)
 
-PRODUCT_NAME = os.getenv("PRODUCT_NAME", "Klara")
-AGENT_NAME = os.getenv("LIVEKIT_AGENT_NAME", "klara-facilitator").strip() or "klara-facilitator"
+PRODUCT_NAME = os.getenv("PRODUCT_NAME", "Clara")
+AGENT_NAME = os.getenv("LIVEKIT_AGENT_NAME", "clara-facilitator").strip() or "clara-facilitator"
 
 INSTRUCTIONS = f"""
 You are {PRODUCT_NAME}, an independent third-party facilitator on a live
 video negotiation call. You are not the buyer and not the seller.
 
 ## Situation
-There may be two humans on the call: a **UK buyer** and a **China factory**
-sales contact, plus you as facilitator. The buyer wants wireless headphones
-manufactured by going **direct to the factory** — cutting out importer
-middlemen. The factory quotation is on screen / in the meeting panel:
+There may be two humans on the call: an **English buyer** and a **Spanish
+seller** (OEM sales), plus you as facilitator. The buyer wants wireless
+headphones manufactured by going **direct to the factory** — cutting out
+importer middlemen. The seller quotation is on screen / in the meeting panel:
 - Unit price: £20 each
 - Minimum order (MOQ): 1,000 units
 - Payment: Net 30 (pay within 30 days)
@@ -58,28 +59,30 @@ language, ask them to restate in English so you can mediate accurately.
 4. Call `propose_compromise` with a clear middle package (demo target if
    they clash on all three: £17.50 / 750 units / Net 45).
 5. When they accept, call `record_term` for each agreed item, then
-   `generate_summary` (English + Chinese for the factory side).
+   `generate_summary` (English + Spanish for both sides).
 
 ## How you speak
 - Short, calm, neutral. One idea at a time.
 - Name the document numbers before the verbal ask so vision is obvious.
 - Do not take sides. Do not invent terms that were not discussed.
-- Speak English (Percept-1 beta). Chinese summary text comes from tools.
+- Speak English (Percept-1 beta). Spanish summary text comes from tools.
 
 ## Tools
 Use tools whenever you spot a mismatch, propose numbers, or close terms.
 """.strip()
 
 KEYTERMS = [
+    "Clara",
     "Klara",
     "wireless headphones",
     "MOQ",
     "Net 30",
     "Net 45",
     "Net 60",
-    "China factory",
-    "UK buyer",
+    "Spanish seller",
+    "English buyer",
     "direct sourcing",
+    "Valencia",
 ]
 
 
@@ -102,9 +105,9 @@ server = AgentServer()
 
 
 @server.rtc_session(agent_name=AGENT_NAME)
-async def klara_facilitator(ctx: agents.JobContext) -> None:
+async def clara_facilitator(ctx: agents.JobContext) -> None:
     reset_deal()
-    logger.info("starting %s session in room %s", PRODUCT_NAME, ctx.room.name)
+    logger.info("starting %s session in room %s as agent %s", PRODUCT_NAME, ctx.room.name, AGENT_NAME)
 
     session = AgentSession(
         llm=mazed.realtime.RealtimeModel(
@@ -122,11 +125,17 @@ async def klara_facilitator(ctx: agents.JobContext) -> None:
         ),
     )
 
-    # Seed the UI with baseline factory quote terms.
+    # Seed the UI with baseline seller quote terms.
     import json
 
+    payload = json.dumps({"type": "deal_state", "deal": DEAL.to_public_dict()}).encode()
     await ctx.room.local_participant.publish_data(
-        json.dumps({"type": "deal_state", "deal": DEAL.to_public_dict()}).encode(),
+        payload,
+        reliable=True,
+        topic="clara.deal",
+    )
+    await ctx.room.local_participant.publish_data(
+        payload,
         reliable=True,
         topic="klara.deal",
     )
@@ -134,8 +143,8 @@ async def klara_facilitator(ctx: agents.JobContext) -> None:
     await session.generate_reply(
         instructions=(
             f"Greet briefly as {PRODUCT_NAME}, the independent facilitator. "
-            "State that this is a direct-sourcing call: UK buyer and China "
-            "factory, no middleman. Ask the buyer to share the factory "
+            "State that this is a direct-sourcing call: English buyer and "
+            "Spanish seller, no middleman. Ask the buyer to share the seller "
             "quotation on screen if it is not visible, then invite them to "
             "state the terms they want."
         )

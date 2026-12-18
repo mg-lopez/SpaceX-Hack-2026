@@ -1,11 +1,13 @@
 export function FactoryQuote() {
   return (
-    <article className="quote-sheet" aria-label="Factory quotation">
+    <article className="quote-sheet" aria-label="Seller quotation">
       <header className="quote-sheet__head">
         <div>
-          <p className="quote-sheet__eyebrow">Factory quotation</p>
-          <h2>Shenzhen Audio Works</h2>
-          <p className="quote-sheet__meta">To: UK buyer · Direct OEM · No distributor</p>
+          <p className="quote-sheet__eyebrow">Seller quotation</p>
+          <h2>Valencia Audio Works</h2>
+          <p className="quote-sheet__meta">
+            To: English buyer · Direct OEM · No distributor
+          </p>
         </div>
         <div className="quote-sheet__stamp">QUOTE</div>
       </header>
@@ -28,7 +30,7 @@ export function FactoryQuote() {
       </dl>
 
       <footer className="quote-sheet__foot">
-        Valid 14 days · Ex-works Shenzhen · Sample lead time 2 weeks
+        Valid 14 days · Ex-works Valencia · Sample lead time 2 weeks
       </footer>
     </article>
   );

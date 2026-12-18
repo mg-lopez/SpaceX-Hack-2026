@@ -11,6 +11,7 @@ const statusLabel: Record<string, string> = {
 
 export function TermsBoard({ deal }: { deal: DealState }) {
   const terms = Object.values(deal.terms);
+  const spanish = deal.summary_es || deal.summary_zh;
 
   return (
     <section className="terms-board" aria-label="Agreement tracker">
@@ -27,7 +28,7 @@ export function TermsBoard({ deal }: { deal: DealState }) {
               <em>{statusLabel[term.status] || term.status}</em>
             </div>
             <p>
-              <strong>Factory:</strong> {term.factory_quote}
+              <strong>Seller:</strong> {term.factory_quote}
             </p>
             {term.buyer_ask ? (
               <p>
@@ -43,11 +44,11 @@ export function TermsBoard({ deal }: { deal: DealState }) {
         ))}
       </ul>
 
-      {(deal.summary_en || deal.summary_zh) && (
+      {(deal.summary_en || spanish) && (
         <div className="summary-block">
           <h3>Summary</h3>
           {deal.summary_en ? <p lang="en">{deal.summary_en}</p> : null}
-          {deal.summary_zh ? <p lang="zh">{deal.summary_zh}</p> : null}
+          {spanish ? <p lang="es">{spanish}</p> : null}
         </div>
       )}
     </section>

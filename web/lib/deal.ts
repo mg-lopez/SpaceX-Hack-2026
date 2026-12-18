@@ -15,12 +15,13 @@ export type DealState = {
   open_issues: string[];
   summary_en: string | null;
   summary_zh: string | null;
+  summary_es?: string | null;
 };
 
 export const INITIAL_DEAL: DealState = {
   product: "Wireless headphones",
   scenario:
-    "UK buyer sourcing direct from a China manufacturer (no importer middleman) to bring a product to market.",
+    "English buyer sourcing direct from a Spanish manufacturer (no importer middleman) to bring a product to market.",
   currency: "GBP",
   terms: {
     unit_price: {
@@ -53,4 +54,5 @@ export const INITIAL_DEAL: DealState = {
   ],
   summary_en: null,
   summary_zh: null,
+  summary_es: null,
 };

@@ -17,11 +17,11 @@ class TermLine:
 
 @dataclass
 class DealState:
-    """UK buyer ↔ China factory wireless-headphones deal."""
+    """English buyer ↔ Spanish seller wireless-headphones deal."""
 
     product: str = "Wireless headphones"
     scenario: str = (
-        "UK buyer sourcing direct from a China manufacturer "
+        "English buyer sourcing direct from a Spanish manufacturer "
         "(no importer middleman) to bring a product to market."
     )
     currency: str = "GBP"
@@ -30,6 +30,7 @@ class DealState:
     open_issues: list[str] = field(default_factory=list)
     summary_en: str | None = None
     summary_zh: str | None = None
+    summary_es: str | None = None
 
     def __post_init__(self) -> None:
         if not self.terms:
@@ -62,7 +63,8 @@ class DealState:
             "concessions": list(self.concessions),
             "open_issues": list(self.open_issues),
             "summary_en": self.summary_en,
-            "summary_zh": self.summary_zh,
+            "summary_zh": self.summary_zh or self.summary_es,
+            "summary_es": self.summary_es,
         }
 
 

@@ -5,16 +5,16 @@ export const ROLE_META: Record<
   { title: string; subtitle: string; accent: string; initials: string }
 > = {
   buyer: {
-    title: "UK Buyer",
+    title: "English Buyer",
     subtitle: "Founder · English",
     accent: "#2f4a56",
-    initials: "UK",
+    initials: "EN",
   },
   factory: {
-    title: "China Factory",
-    subtitle: "OEM sales · 中文 / English",
+    title: "Spanish Seller",
+    subtitle: "OEM sales · Español / English",
     accent: "#c45c26",
-    initials: "CN",
+    initials: "ES",
   },
 };
 
@@ -34,17 +34,17 @@ export const SPEAK_LINES: Record<Role, string[]> = {
   ],
 };
 
-/** On-screen cue in the other language (for the pitch / friend reading). */
+/** On-screen cue in Spanish (for the pitch / friend reading). */
 export const CUE_LINES: Record<Role, string[]> = {
   buyer: [
-    "（买家意图）我们想直采工厂，不要进口中间商。",
-    "报价是 £20 / 1000 / 30天；我们要 £15 / 500 / 60天。",
-    "可以接受中间方案 £17.50 / 750 / Net 45。",
+    "(Intención del comprador) Queremos comprar directo a fábrica, sin intermediario.",
+    "La oferta es £20 / 1000 / 30 días; pedimos £15 / 500 / 60 días.",
+    "Podemos aceptar el punto medio £17.50 / 750 / Net 45.",
   ],
   factory: [
-    "欢迎。这是无线耳机代工报价单。",
-    "标准条款：£20、起订 1000、Net 30。",
-    "£15 和 500 件低于报价。",
-    "同意 £17.50、750 件、Net 45，可以开样品。",
+    "Bienvenidos. Esta es nuestra cotización OEM de auriculares inalámbricos.",
+    "Términos estándar: £20, MOQ 1000, Net 30.",
+    "£15 y 500 unidades están por debajo de la cotización.",
+    "De acuerdo: £17.50, 750 unidades, Net 45. Podemos empezar muestras.",
   ],
 };

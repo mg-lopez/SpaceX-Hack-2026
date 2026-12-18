@@ -63,7 +63,7 @@ export async function GET(req: NextRequest) {
   const url = process.env.LIVEKIT_URL;
   const apiKey = process.env.LIVEKIT_API_KEY;
   const apiSecret = process.env.LIVEKIT_API_SECRET;
-  const agentName = process.env.LIVEKIT_AGENT_NAME || "klara-facilitator";
+  const agentName = process.env.LIVEKIT_AGENT_NAME || "clara-facilitator";
 
   if (!url || !apiKey || !apiSecret) {
     return NextResponse.json(
@@ -84,8 +84,8 @@ export async function GET(req: NextRequest) {
   );
 
   const room = meetingCode
-    ? `klara-meet-${meetingCode}`
-    : `klara-${createHash("sha256").update(callerKey).digest("hex").slice(0, 12)}-${randomBytes(3).toString("hex")}`;
+    ? `clara-meet-${meetingCode}`
+    : `clara-${createHash("sha256").update(callerKey).digest("hex").slice(0, 12)}-${randomBytes(3).toString("hex")}`;
 
   const participantId = `${role}-${createHash("sha256")
     .update(`${callerKey}:${role}:${room}`)
@@ -94,10 +94,10 @@ export async function GET(req: NextRequest) {
 
   const displayName =
     role === "factory"
-      ? "China Factory"
+      ? "Spanish Seller"
       : identity.verified && identity.kind === "person" && identity.name
         ? identity.name.slice(0, 64)
-        : "UK Buyer";
+        : "English Buyer";
 
   const at = new AccessToken(apiKey, apiSecret, {
     identity: participantId,
@@ -114,7 +114,7 @@ export async function GET(req: NextRequest) {
     canPublishData: true,
   });
 
-  // Only the host token dispatches Mazed — avoids double agents when a friend joins.
+  // Host (or solo room) dispatches Clara — avoids double agents when a friend joins.
   if (host || !meetingCode) {
     at.roomConfig = new RoomConfiguration({
       agents: [

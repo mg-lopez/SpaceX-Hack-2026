@@ -11,8 +11,13 @@ import {
   useTracks,
   VideoTrack,
 } from "@livekit/components-react";
-import { ConnectionState, RoomEvent, Track } from "livekit-client";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  ConnectionState,
+  ParticipantKind,
+  RoomEvent,
+  Track,
+} from "livekit-client";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { PRODUCT_NAME, SCENARIO_BLURB } from "@/lib/brand";
 import {
@@ -34,10 +39,11 @@ type TokenPayload = {
   identity: string;
   role?: Role;
   meetingCode?: string | null;
+  agentName?: string;
 };
 
 function DealSync({ onDeal }: { onDeal: (deal: DealState) => void }) {
-  useDataChannel("klara.deal", (msg) => {
+  useDataChannel("clara.deal", (msg) => {
     try {
       const text = new TextDecoder().decode(msg.payload);
       const data = JSON.parse(text) as { type?: string; deal?: DealState };
@@ -48,6 +54,18 @@ function DealSync({ onDeal }: { onDeal: (deal: DealState) => void }) {
       // ignore malformed packets
     }
   });
+  // Back-compat with earlier demos still publishing klara.deal
+  useDataChannel("klara.deal", (msg) => {
+    try {
+      const text = new TextDecoder().decode(msg.payload);
+      const data = JSON.parse(text) as { type?: string; deal?: DealState };
+      if (data.type === "deal_state" && data.deal) {
+        onDeal(data.deal);
+      }
+    } catch {
+      // ignore
+    }
+  });
   return null;
 }
 
@@ -55,7 +73,17 @@ function participantRole(p: {
   identity: string;
   name?: string;
   metadata?: string;
+  isAgent?: boolean;
+  kind?: ParticipantKind | number;
 }): Role | "klara" | "other" {
+  if (
+    p.isAgent ||
+    p.kind === ParticipantKind.AGENT ||
+    // Older clients may only expose numeric kind
+    (typeof p.kind === "number" && p.kind === 4)
+  ) {
+    return "klara";
+  }
   try {
     if (p.metadata) {
       const meta = JSON.parse(p.metadata) as { role?: string };
@@ -66,7 +94,7 @@ function participantRole(p: {
   }
   if (p.identity.startsWith("buyer-")) return "buyer";
   if (p.identity.startsWith("factory-")) return "factory";
-  if (/agent|klara|percept|mazed/i.test(p.identity + (p.name || ""))) {
+  if (/agent|klara|clara|percept|mazed|facilitator/i.test(p.identity + (p.name || ""))) {
     return "klara";
   }
   return "other";
@@ -79,6 +107,8 @@ function SessionChrome({
   setShowQuote,
   role,
   meetingCode,
+  roomName,
+  agentName,
 }: {
   deal: DealState;
   setDeal: (d: DealState) => void;
@@ -86,6 +116,8 @@ function SessionChrome({
   setShowQuote: (v: boolean) => void;
   role: Role;
   meetingCode?: string | null;
+  roomName: string;
+  agentName?: string;
 }) {
   const room = useRoomContext();
   const connection = useConnectionState();
@@ -104,6 +136,11 @@ function SessionChrome({
   const [camOn, setCamOn] = useState(false);
   const [sharing, setSharing] = useState(false);
   const [captions, setCaptions] = useState<string[]>([]);
+  const [summonState, setSummonState] = useState<
+    "idle" | "summoning" | "ok" | "error"
+  >("idle");
+  const [summonError, setSummonError] = useState<string | null>(null);
+  const autoSummoned = useRef(false);
 
   useEffect(() => {
     const onTranscript = (segments: { text?: string; final?: boolean }[]) => {
@@ -151,7 +188,6 @@ function SessionChrome({
       role: participantRole(p),
       isLocal: p.isLocal,
     }));
-    // Ensure local role avatar even before metadata propagates
     if (!list.some((p) => p.isLocal)) {
       list.unshift({
         id: localParticipant.identity,
@@ -162,6 +198,40 @@ function SessionChrome({
     }
     return list;
   }, [participants, localParticipant, role]);
+
+  const claraInCall = people.some((p) => p.role === "klara");
+
+  const summonClara = useCallback(async () => {
+    setSummonState("summoning");
+    setSummonError(null);
+    try {
+      const res = await fetch("/api/dispatch", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ room: roomName }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || "Could not summon Clara");
+      }
+      setSummonState("ok");
+    } catch (e) {
+      setSummonState("error");
+      setSummonError(e instanceof Error ? e.message : "Summon failed");
+    }
+  }, [roomName]);
+
+  // Auto-summon once if Clara has not joined shortly after connect.
+  useEffect(() => {
+    if (connection !== ConnectionState.Connected) return;
+    if (claraInCall || autoSummoned.current) return;
+    const t = window.setTimeout(() => {
+      if (autoSummoned.current) return;
+      autoSummoned.current = true;
+      void summonClara();
+    }, 4500);
+    return () => window.clearTimeout(t);
+  }, [claraInCall, connection, summonClara]);
 
   return (
     <div className="session-grid">
@@ -203,20 +273,25 @@ function SessionChrome({
                       <RoleAvatar
                         role={slot === "klara" ? "klara" : slot}
                         size={88}
-                        active={Boolean(person) || slot === "klara"}
+                        active={Boolean(person) || (slot === "klara" && claraInCall)}
+                        speaking={slot === "klara" && claraInCall && !cam}
                       />
                     )}
                     <p>
                       {slot === "klara"
                         ? `${PRODUCT_NAME} · Mazed`
                         : person?.name ||
-                          (slot === "buyer" ? "UK Buyer" : "China Factory")}
+                          (slot === "buyer"
+                            ? "English Buyer"
+                            : "Spanish Seller")}
                     </p>
                     <em>
                       {slot === "klara"
                         ? person
                           ? "In call"
-                          : "Joining…"
+                          : summonState === "summoning"
+                            ? "Summoning…"
+                            : "Joining…"
                         : person
                           ? person.isLocal
                             ? "You"
@@ -236,6 +311,13 @@ function SessionChrome({
                   Keep the quotation visible (panel or screen share) so Mazed can
                   see the numbers.
                 </p>
+                {!claraInCall && (
+                  <p className="stage__hint-agent">
+                    {PRODUCT_NAME} needs a running agent worker named{" "}
+                    <code>{agentName || "clara-facilitator"}</code>.
+                    {summonError ? ` ${summonError}` : ""}
+                  </p>
+                )}
               </div>
             )}
           </div>
@@ -253,33 +335,45 @@ function SessionChrome({
             <button type="button" onClick={() => setShowQuote(!showQuote)}>
               {showQuote ? "Hide quote panel" : "Show quote panel"}
             </button>
+            {!claraInCall && (
+              <button
+                type="button"
+                onClick={() => {
+                  autoSummoned.current = true;
+                  void summonClara();
+                }}
+                disabled={summonState === "summoning"}
+              >
+                {summonState === "summoning"
+                  ? "Summoning…"
+                  : `Summon ${PRODUCT_NAME}`}
+              </button>
+            )}
           </div>
 
           {captions.length > 0 && (
             <div className="captions" aria-live="polite">
-              {captions.map((line, i) => (
-                <p key={`${line}-${i}`}>{line}</p>
+              {captions.map((c, i) => (
+                <p key={`${i}-${c.slice(0, 12)}`}>{c}</p>
               ))}
             </div>
           )}
 
-          <section className="briefing" aria-label="Your talking points">
+          <div className="briefing">
             <h3>Your lines · {ROLE_META[role].title}</h3>
-            <p className="briefing__note">
+            <p className="fine-print">
               Speak the English lines out loud (Mazed Percept-1 is English-only
-              in beta). Chinese cues are for the pitch / your friend.
+              in beta). Spanish cues are for the pitch / your friend.
             </p>
-            <ol>
-              {SPEAK_LINES[role].map((line) => (
-                <li key={line}>{line}</li>
+            <ol className="cue-list">
+              {SPEAK_LINES[role].map((line, i) => (
+                <li key={line}>
+                  <strong>{line}</strong>
+                  {CUE_LINES[role][i] ? <span>{CUE_LINES[role][i]}</span> : null}
+                </li>
               ))}
             </ol>
-            <ul className="briefing__cues">
-              {CUE_LINES[role].map((line) => (
-                <li key={line}>{line}</li>
-              ))}
-            </ul>
-          </section>
+          </div>
         </section>
 
         <aside className="side-rail">
@@ -292,7 +386,12 @@ function SessionChrome({
 }
 
 function randomCode() {
-  return Math.random().toString(36).slice(2, 8);
+  const alphabet = "abcdefghijklmnopqrstuvwxyz0123456789";
+  let out = "";
+  for (let i = 0; i < 6; i += 1) {
+    out += alphabet[Math.floor(Math.random() * alphabet.length)];
+  }
+  return out;
 }
 
 export function NegotiationRoom() {
@@ -342,11 +441,11 @@ export function NegotiationRoom() {
         <div className="welcome__atmosphere" aria-hidden />
         <div className="welcome__copy">
           <p className="brand-mark brand-mark--hero">{PRODUCT_NAME}</p>
-          <h1>Negotiate direct with the factory.</h1>
+          <h1>Negotiate direct with the seller.</h1>
           <p className="lede">
-            You and a friend join the same call — UK buyer and China factory.
-            {PRODUCT_NAME} (Mazed Percept-1) is the third participant: hears the
-            deal, sees the quotation, and crafts the compromise.
+            You and a friend join the same call — English buyer and Spanish
+            seller. {PRODUCT_NAME} (Mazed Percept-1) is the third participant:
+            hears the deal, sees the quotation, and crafts the compromise.
           </p>
 
           <div className="join-panel">
@@ -395,7 +494,7 @@ export function NegotiationRoom() {
             <p className="fine-print">
               Share the same code with your friend. Host starts first (dispatches
               Mazed). Speak the English cue lines — Percept-1 beta is English-only;
-              Chinese lines on-screen are for the story.
+              Spanish lines on-screen are for the story.
             </p>
           </div>
 
@@ -452,6 +551,8 @@ export function NegotiationRoom() {
         setShowQuote={setShowQuote}
         role={(tokenInfo.role as Role) || role}
         meetingCode={tokenInfo.meetingCode || meetingCode}
+        roomName={tokenInfo.room}
+        agentName={tokenInfo.agentName}
       />
     </LiveKitRoom>
   );

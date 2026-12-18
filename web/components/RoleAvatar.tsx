@@ -29,7 +29,7 @@ export function RoleAvatar({
           style={{ width: size, height: size }}
           aria-label={label || PRODUCT_NAME}
         >
-          <span>K</span>
+          <span>C</span>
         </div>
         {(label || subtitle) && (
           <div className="role-avatar-meta">

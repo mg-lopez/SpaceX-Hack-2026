@@ -15,9 +15,9 @@ const body = Manrope({
 });
 
 export const metadata: Metadata = {
-  title: `${PRODUCT_NAME} — Direct factory negotiation`,
+  title: `${PRODUCT_NAME} — Direct seller negotiation`,
   description:
-    "UK buyer meets China manufacturer. An AI facilitator sees the quote, catches mismatches, and drafts clear terms.",
+    "English buyer meets Spanish manufacturer. An AI facilitator sees the quote, catches mismatches, and drafts clear terms.",
 };
 
 export default function RootLayout({

@@ -23,9 +23,9 @@ export function buildDemoBeats(): DemoBeat[] {
   d1.terms.payment.buyer_ask = "Net 60 (pay in 60 days)";
   d1.terms.payment.status = "disputed";
   d1.open_issues = [
-    "Unit price: factory £20 vs buyer £15",
-    "MOQ: factory 1,000 vs buyer 500",
-    "Payment: factory Net 30 vs buyer Net 60",
+    "Unit price: seller £20 vs buyer £15",
+    "MOQ: seller 1,000 vs buyer 500",
+    "Payment: seller Net 30 vs buyer Net 60",
   ];
 
   const d2 = cloneDeal();
@@ -49,21 +49,22 @@ export function buildDemoBeats(): DemoBeat[] {
     "Payment terms confirmed at Net 45 (concession: both)",
   ];
   d3.summary_en =
-    "Direct-sourcing call: UK buyer ↔ China factory for Wireless headphones. Goal: manufacture without an importer middleman. Confirmed: Unit price: £17.50 each; Minimum order: 750 units; Payment terms: Net 45. Still open: none.";
-  d3.summary_zh =
-    "直采谈判：英国买家 ↔ 中国工厂，产品：无线耳机。目标：不经过进口中间商，直接谈代工条件。已确认：单价 £17.50；起订量 750；付款 Net 45。未决：无。";
+    "Direct-sourcing call: English buyer ↔ Spanish seller for Wireless headphones. Goal: manufacture without an importer middleman. Confirmed: Unit price: £17.50 each; Minimum order: 750 units; Payment terms: Net 45. Still open: none.";
+  d3.summary_es =
+    "Llamada de sourcing directo: comprador inglés ↔ vendedor español, auriculares inalámbricos. Objetivo: fabricar sin intermediario importador. Confirmado: precio £17.50; MOQ 750; pago Net 45. Pendiente: nada.";
+  d3.summary_zh = d3.summary_es;
 
   return [
     {
       t: 0,
       speaker: "system",
-      text: "Joining negotiation room… Mazed Percept-1 (Klara) connecting.",
+      text: "Joining negotiation room… Mazed Percept-1 (Clara) connecting.",
       deal: d0,
     },
     {
       t: 1800,
       speaker: "klara",
-      text: "Hi — I'm Klara, an independent facilitator. This is a direct-sourcing call: UK buyer and China factory, no importer. I can see the quotation on screen. What terms do you want?",
+      text: "Hi — I'm Clara, an independent facilitator. This is a direct-sourcing call: English buyer and Spanish seller, no importer. I can see the quotation on screen. What terms do you want?",
       deal: d0,
     },
     {
@@ -87,7 +88,7 @@ export function buildDemoBeats(): DemoBeat[] {
     {
       t: 25000,
       speaker: "klara",
-      text: "At £15 × 500 = £7,500 versus the factory baseline of £20,000. Extra payment float would be +30 days. A middle path both sides could live with: £17.50 each, 750 units, Net 45 — about £13,125 order value.",
+      text: "At £15 × 500 = £7,500 versus the seller baseline of £20,000. Extra payment float would be +30 days. A middle path both sides could live with: £17.50 each, 750 units, Net 45 — about £13,125 order value.",
       deal: d2,
     },
     {
@@ -105,7 +106,7 @@ export function buildDemoBeats(): DemoBeat[] {
     {
       t: 40000,
       speaker: "klara",
-      text: "Recording confirmed terms now. I'll leave you a short English and Chinese summary so both sides leave with the same understanding.",
+      text: "Recording confirmed terms now. I'll leave you a short English and Spanish summary so both sides leave with the same understanding.",
       deal: d3,
     },
   ];

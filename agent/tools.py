@@ -10,7 +10,7 @@ from livekit.agents import RunContext, function_tool, get_job_context
 
 from deal_state import DEAL, TermLine
 
-logger = logging.getLogger("klara-tools")
+logger = logging.getLogger("clara-tools")
 
 
 async def _broadcast(_context: RunContext) -> None:
@@ -24,9 +24,10 @@ async def _broadcast(_context: RunContext) -> None:
     payload = json.dumps({"type": "deal_state", "deal": DEAL.to_public_dict()}).encode(
         "utf-8"
     )
-    await room.local_participant.publish_data(
-        payload, reliable=True, topic="klara.deal"
-    )
+    for topic in ("clara.deal", "klara.deal"):
+        await room.local_participant.publish_data(
+            payload, reliable=True, topic=topic
+        )
 
 
 @function_tool
@@ -80,7 +81,7 @@ async def flag_conflict(
     Args:
         topic: One of unit_price, moq, payment, or a short label.
         factory_says: What the on-screen / factory quote shows.
-        buyer_says: What the UK buyer just asked for.
+        buyer_says: What the English buyer just asked for.
         why_it_matters: One sentence commercial impact.
     """
     key = topic if topic in DEAL.terms else topic.lower().replace(" ", "_")
@@ -113,7 +114,7 @@ async def propose_compromise(
     payment_days: int,
     rationale: str,
 ) -> dict[str, Any]:
-    """Propose a middle-ground package the factory and UK buyer could both accept.
+    """Propose a middle-ground package the Spanish seller and English buyer could both accept.
 
     Args:
         unit_price_gbp: Compromised unit price.
@@ -185,7 +186,7 @@ async def list_open_issues(context: RunContext) -> dict[str, Any]:
 
 @function_tool
 async def generate_summary(context: RunContext) -> dict[str, Any]:
-    """Generate a short bilingual (English + Simplified Chinese) meeting summary and draft terms."""
+    """Generate a short bilingual (English + Spanish) meeting summary and draft terms."""
     confirmed = [
         f"{t.label}: {t.proposed or t.factory_quote}"
         for t in DEAL.terms.values()
@@ -197,31 +198,34 @@ async def generate_summary(context: RunContext) -> dict[str, Any]:
         if t.status == "proposed" and t.proposed
     ]
     disputed = [
-        f"{t.label}: factory {t.factory_quote} vs buyer {t.buyer_ask}"
+        f"{t.label}: seller {t.factory_quote} vs buyer {t.buyer_ask}"
         for t in DEAL.terms.values()
         if t.status == "disputed"
     ]
 
     summary_en = (
-        f"Direct-sourcing call: UK buyer ↔ China factory for {DEAL.product}. "
+        f"Direct-sourcing call: English buyer ↔ Spanish seller for {DEAL.product}. "
         f"Goal: manufacture without an importer middleman. "
         f"Confirmed: {'; '.join(confirmed) or 'none yet'}. "
         f"On the table: {'; '.join(proposed) or 'n/a'}. "
         f"Still open: {'; '.join(disputed + DEAL.open_issues) or 'none'}."
     )
-    summary_zh = (
-        f"直采谈判：英国买家 ↔ 中国工厂，产品：无线耳机。"
-        f"目标：不经过进口中间商，直接谈代工条件。"
-        f"已确认：{('；'.join(confirmed) if confirmed else '暂无')}。"
-        f"提议中：{('；'.join(proposed) if proposed else '无')}。"
-        f"未决：{('；'.join(disputed) if disputed else '无')}。"
+    summary_es = (
+        f"Llamada de sourcing directo: comprador inglés ↔ vendedor español, "
+        f"producto: auriculares inalámbricos. "
+        f"Objetivo: fabricar sin intermediario importador. "
+        f"Confirmado: {('; '.join(confirmed) if confirmed else 'nada aún')}. "
+        f"En mesa: {('; '.join(proposed) if proposed else 'n/a')}. "
+        f"Pendiente: {('; '.join(disputed) if disputed else 'nada')}."
     )
     DEAL.summary_en = summary_en
-    DEAL.summary_zh = summary_zh
+    DEAL.summary_es = summary_es
+    DEAL.summary_zh = summary_es  # legacy field for older UI clients
     await _broadcast(context)
     return {
         "summary_en": summary_en,
-        "summary_zh": summary_zh,
+        "summary_es": summary_es,
+        "summary_zh": summary_es,
         "draft_terms": {
             k: (v.proposed or v.factory_quote)
             for k, v in DEAL.terms.items()

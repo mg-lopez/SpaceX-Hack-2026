@@ -11,8 +11,8 @@ import { TermsBoard } from "./TermsBoard";
 
 const speakerLabel: Record<DemoBeat["speaker"], string> = {
   system: "System",
-  buyer: "UK Buyer",
-  factory: "China Factory",
+  buyer: "English Buyer",
+  factory: "Spanish Seller",
   klara: PRODUCT_NAME,
 };
 

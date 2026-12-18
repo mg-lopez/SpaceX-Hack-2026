@@ -460,6 +460,17 @@ a {
   font-size: 0.9rem;
 }
 
+.stage__hint-agent {
+  margin-top: 0.45rem;
+  font-size: 0.78rem;
+  opacity: 0.85;
+}
+
+.stage__hint-agent code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.74rem;
+}
+
 .briefing {
   background: rgba(255, 253, 248, 0.94);
   border-radius: 12px;
