@@ -18,6 +18,7 @@ from livekit.agents import Agent, AgentServer, AgentSession, room_io
 from livekit.plugins import mazed
 
 from deal_state import DEAL, reset_deal
+from seller_bridge import SellerSpeechBridge, is_seller
 from tools import (
     calculate_deal_impact,
     flag_conflict,
@@ -55,8 +56,10 @@ factory** — no importer middleman. The seller quotation is on screen:
 - Address the **buyer** vs **seller** by role when you can tell them apart
   (buyer usually asks for lower price / lower MOQ / longer payment; seller
   defends the quotation).
-- Percept-1 beta understands **spoken English only**. If speech is clearly
-  not English, politely ask that person to repeat in English so you can mediate.
+- You hear the **buyer** as live English audio. The **Spanish seller** may
+  speak Spanish; their speech arrives as auto-translated English text tagged
+  `[Spanish seller speaking — auto-translated to English]`. Treat that text
+  as what the seller just said — do not ask them to switch to English.
 - Never ignore the second person. If only one side has spoken, invite the other.
 
 ## Your job
@@ -128,7 +131,11 @@ def _is_human(participant: rtc.Participant) -> bool:
 def _wire_active_speaker_switching(
     room: rtc.Room, session: AgentSession
 ) -> None:
-    """LiveKit agents link to ONE participant; switch to whoever is speaking."""
+    """LiveKit agents link to ONE participant; switch among English speakers.
+
+    Spanish sellers (`factory-*`) are handled by SellerSpeechBridge STT — do
+    not route their mic into Percept-1 (English-only audio).
+    """
 
     def on_active_speakers(speakers: list[rtc.Participant]) -> None:
         try:
@@ -138,6 +145,9 @@ def _wire_active_speaker_switching(
 
         for speaker in speakers:
             if not _is_human(speaker):
+                continue
+            # Seller Spanish audio goes through the STT bridge, not Mazed.
+            if is_seller(speaker):
                 continue
             linked = room_io_obj.linked_participant
             if linked is not None and linked.identity == speaker.identity:
@@ -206,13 +216,28 @@ async def clara_facilitator(ctx: agents.JobContext) -> None:
 
     _wire_active_speaker_switching(ctx.room, session)
 
-    # If the seller (or a second human) is already in the room, prefer linking
-    # to whoever is not the first joined when they start speaking — also peek now.
+    # Prefer linking Mazed audio to the English buyer when present.
     humans = [p for p in ctx.room.remote_participants.values() if _is_human(p)]
     logger.info(
         "humans in room at start: %s",
         [(p.identity, p.name) for p in humans],
     )
+    for human in humans:
+        if not is_seller(human):
+            try:
+                session.room_io.set_participant(human.identity)
+                logger.info("initial listen link → %s", human.identity)
+            except Exception:
+                logger.exception("failed initial listen link to %s", human.identity)
+            break
+
+    seller_bridge = SellerSpeechBridge(ctx.room, session)
+    seller_bridge.start()
+
+    async def _on_shutdown(_: str = "") -> None:
+        await seller_bridge.aclose()
+
+    ctx.add_shutdown_callback(_on_shutdown)
 
     payload = json.dumps(
         {"type": "deal_state", "deal": DEAL.to_public_dict()}
@@ -233,7 +258,8 @@ async def clara_facilitator(ctx: agents.JobContext) -> None:
             f"Greet briefly as {PRODUCT_NAME}, the independent facilitator — "
             "one short welcome only, do not repeat yourself. "
             "Say you are facilitating for both the English buyer and the Spanish "
-            "seller, and that everyone should speak English to you in this beta. "
+            "seller. The buyer can speak English; the seller may speak Spanish "
+            "and you will receive an automatic translation. "
             "Ask them to keep the quotation visible, then invite either side to "
             "state the terms they want. Stay quiet until someone speaks."
         )

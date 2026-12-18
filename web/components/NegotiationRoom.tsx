@@ -356,9 +356,9 @@ function SessionChrome({
           <div className="briefing">
             <h3>Your lines · {ROLE_META[role].title}</h3>
             <p className="fine-print">
-              Both sides must speak the <strong>English</strong> lines out loud —
-              Mazed Percept-1 beta does not understand spoken Spanish. Spanish
-              lines on screen are visual cues only; the bilingual summary is text.
+              Buyer speaks the <strong>English</strong> lines. Seller speaks the{" "}
+              <strong>Spanish</strong> lines — Clara hears them via live
+              transcription and translation. Keep the quotation visible.
             </p>
             <ol className="cue-list">
               {SPEAK_LINES[role].map((line, i) => (
@@ -490,8 +490,8 @@ export function NegotiationRoom() {
             </label>
             <p className="fine-print">
               Share the same code with your friend. Host starts first — Clara
-              joins automatically. Speak English cue lines (Percept-1 beta is
-              English-only); Spanish lines are for the story.
+              joins automatically. Buyer speaks English; seller can speak
+              Spanish (Clara gets a live translation).
             </p>
           </div>
 

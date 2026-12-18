@@ -12,16 +12,16 @@ export const ROLE_META: Record<
   },
   factory: {
     title: "Spanish Seller",
-    subtitle: "OEM sales · Español / English",
+    subtitle: "OEM sales · Español",
     accent: "#c45c26",
     initials: "ES",
   },
 };
 
 /**
- * Lines to speak out loud in ENGLISH.
- * Mazed Percept-1 beta understands spoken English only — Spanish on-screen cues
- * are for the pitch story, not for Clara's ears.
+ * Lines to speak out loud.
+ * Buyer: English (heard by Percept-1).
+ * Seller: Spanish — Clara hears via STT + translation bridge.
  */
 export const SPEAK_LINES: Record<Role, string[]> = {
   buyer: [
@@ -31,14 +31,14 @@ export const SPEAK_LINES: Record<Role, string[]> = {
     "Yes — we'll take seventeen fifty, seven hundred fifty units, net forty-five.",
   ],
   factory: [
-    "Welcome. This is our factory quotation for wireless headphones OEM.",
-    "Our standard sheet is twenty pounds, minimum one thousand, net thirty.",
-    "Fifteen pounds and five hundred is below our quotation.",
-    "Agreed — seventeen fifty, seven hundred fifty units, net forty-five. We can start samples.",
+    "Bienvenidos. Esta es nuestra cotización de fábrica para auriculares inalámbricos OEM.",
+    "Nuestra hoja estándar es veinte libras, mínimo mil unidades, pago a treinta días.",
+    "Quince libras y quinientas unidades están por debajo de nuestra cotización.",
+    "De acuerdo — diecisiete cincuenta, setecientas cincuenta unidades, neto cuarenta y cinco. Podemos empezar las muestras.",
   ],
 };
 
-/** On-screen Spanish cues (visual only — speak the English lines aloud). */
+/** Secondary gloss / cue under each speak line. */
 export const CUE_LINES: Record<Role, string[]> = {
   buyer: [
     "(Pista visual) Queremos comprar directo a fábrica, sin intermediario.",
@@ -46,9 +46,9 @@ export const CUE_LINES: Record<Role, string[]> = {
     "Podemos aceptar el punto medio £17.50 / 750 / Net 45.",
   ],
   factory: [
-    "(Pista visual — habla en inglés a Clara) Bienvenida / cotización OEM.",
-    "Términos estándar: £20, MOQ 1000, Net 30. Díselo en inglés en voz alta.",
-    "£15 y 500 están bajos. Responde en inglés a Clara.",
-    "De acuerdo en inglés: £17.50, 750, Net 45. Podemos empezar muestras.",
+    "(EN) Welcome — this is our OEM factory quotation for wireless headphones.",
+    "(EN) Standard sheet: £20, MOQ 1,000, Net 30.",
+    "(EN) £15 and 500 units are below our quotation.",
+    "(EN) Agreed — £17.50, 750 units, Net 45. We can start samples.",
   ],
 };
