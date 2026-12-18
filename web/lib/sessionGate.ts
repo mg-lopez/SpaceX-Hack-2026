@@ -84,6 +84,7 @@ export function verifyDispatchTicket(
 }
 
 const windows = new Map<string, number[]>();
+const roomHosts = new Map<string, string>();
 
 export function allowRate(
   key: string,
@@ -109,9 +110,48 @@ export function allowRate(
   return true;
 }
 
+export function clientIp(req: NextRequest): string {
+  const vercel = req.headers.get("x-vercel-forwarded-for")?.trim();
+  if (vercel) return vercel.split(",")[0]?.trim().slice(0, 64) || "unknown";
+  const forwarded = req.headers.get("x-forwarded-for");
+  if (forwarded) {
+    const first = forwarded.split(",")[0]?.trim();
+    if (first) return first.slice(0, 64);
+  }
+  const real = req.headers.get("x-real-ip")?.trim();
+  return (real || "unknown").slice(0, 64);
+}
+
+/**
+ * Only this app's own pages may mint tokens or dispatch Clara.
+ * Allow Sec-Fetch-Site same-origin or none. Do not compare Origin to Host:
+ * the published host's Host header is the provider address, not the public app.
+ */
+export function isSameOriginPageRequest(req: NextRequest): boolean {
+  const site = (req.headers.get("sec-fetch-site") || "").toLowerCase();
+  if (site === "same-origin" || site === "none") return true;
+  if (site === "cross-site" || site === "same-site") return false;
+  const origin = req.headers.get("origin");
+  return Boolean(origin && origin !== "null");
+}
+
+/** First caller to host a room keeps host; later host=1 is treated as join. */
+export function claimRoomHost(room: string, sessionId: string): boolean {
+  const existing = roomHosts.get(room);
+  if (!existing) {
+    roomHosts.set(room, sessionId);
+    if (roomHosts.size > 2000) {
+      const first = roomHosts.keys().next().value;
+      if (first) roomHosts.delete(first);
+    }
+    return true;
+  }
+  return existing === sessionId;
+}
+
 export function sanitizeMeetingCode(raw: string | null): string | null {
   if (!raw) return null;
   const code = raw.trim().toLowerCase().replace(/[^a-z0-9-]/g, "");
-  if (code.length < 6 || code.length > 24) return null;
+  if (code.length < 8 || code.length > 24) return null;
   return code;
 }

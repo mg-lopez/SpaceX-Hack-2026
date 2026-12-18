@@ -6,6 +6,8 @@ import {
   DEFAULT_AGENT_NAME,
   allowRate,
   attachSessionCookie,
+  clientIp,
+  isSameOriginPageRequest,
   readOrCreateSessionId,
   verifyDispatchTicket,
 } from "../../../lib/sessionGate";
@@ -22,10 +24,23 @@ function sanitizeRoom(raw: string | null): string | null {
 
 /** Summon Clara only if none is already dispatched for this room. */
 export async function POST(req: NextRequest) {
-  await getIdentity(req);
+  const identity = await getIdentity(req);
   const { sessionId, setCookie } = readOrCreateSessionId(req);
 
-  if (!allowRate(`dispatch:sid:${sessionId}`, 3)) {
+  if (!isSameOriginPageRequest(req)) {
+    const res = NextResponse.json(
+      { error: "Open the app in the browser to summon Clara." },
+      { status: 403, headers: { "cache-control": "private, no-store" } },
+    );
+    return attachSessionCookie(res, sessionId, setCookie);
+  }
+
+  const ip = clientIp(req);
+  const callerKey = identity.verified ? `id:${identity.sub}` : `ip:${ip}`;
+  if (
+    !allowRate(`dispatch:${callerKey}`, 3) ||
+    !allowRate("dispatch:global", 40)
+  ) {
     const res = NextResponse.json(
       { error: "Too many summon attempts. Try again later." },
       { status: 429, headers: { "cache-control": "private, no-store" } },

@@ -43,30 +43,45 @@ type TokenPayload = {
   dispatchTicket?: string | null;
 };
 
+function isClaraSender(from?: {
+  identity?: string;
+  isAgent?: boolean;
+  kind?: ParticipantKind | number;
+} | null): boolean {
+  if (!from) return false;
+  if (from.isAgent) return true;
+  if (from.kind === ParticipantKind.AGENT) return true;
+  if (typeof from.kind === "number" && from.kind === 4) return true;
+  if (!from.identity) return false;
+  return /^(agent-|klara-|clara-)/i.test(from.identity);
+}
+
+function applyDealPacket(
+  msg: {
+    payload: Uint8Array;
+    from?: {
+      identity?: string;
+      isAgent?: boolean;
+      kind?: ParticipantKind | number;
+    };
+  },
+  onDeal: (deal: DealState) => void,
+) {
+  if (!isClaraSender(msg.from)) return;
+  try {
+    const text = new TextDecoder().decode(msg.payload);
+    const data = JSON.parse(text) as { type?: string; deal?: DealState };
+    if (data.type === "deal_state" && data.deal) {
+      onDeal(data.deal);
+    }
+  } catch {
+    // ignore malformed packets
+  }
+}
+
 function DealSync({ onDeal }: { onDeal: (deal: DealState) => void }) {
-  useDataChannel("clara.deal", (msg) => {
-    try {
-      const text = new TextDecoder().decode(msg.payload);
-      const data = JSON.parse(text) as { type?: string; deal?: DealState };
-      if (data.type === "deal_state" && data.deal) {
-        onDeal(data.deal);
-      }
-    } catch {
-      // ignore malformed packets
-    }
-  });
-  // Back-compat with earlier demos still publishing klara.deal
-  useDataChannel("klara.deal", (msg) => {
-    try {
-      const text = new TextDecoder().decode(msg.payload);
-      const data = JSON.parse(text) as { type?: string; deal?: DealState };
-      if (data.type === "deal_state" && data.deal) {
-        onDeal(data.deal);
-      }
-    } catch {
-      // ignore
-    }
-  });
+  useDataChannel("clara.deal", (msg) => applyDealPacket(msg, onDeal));
+  useDataChannel("klara.deal", (msg) => applyDealPacket(msg, onDeal));
   return null;
 }
 
@@ -109,7 +124,6 @@ function SessionChrome({
   role,
   meetingCode,
   roomName,
-  agentName,
   dispatchTicket,
 }: {
   deal: DealState;
@@ -119,7 +133,6 @@ function SessionChrome({
   role: Role;
   meetingCode?: string | null;
   roomName: string;
-  agentName?: string;
   dispatchTicket?: string | null;
 }) {
   const room = useRoomContext();
@@ -405,16 +418,18 @@ export function NegotiationRoom() {
     setError(null);
     try {
       const code = meetingCode.trim().toLowerCase();
-      if (code.length < 6) {
-        throw new Error("Meeting code must be at least 6 characters");
+      if (code.length < 8) {
+        throw new Error("Meeting code must be at least 8 characters");
       }
-      const params = new URLSearchParams({
-        room: code,
-        role,
-        host: mode === "host" ? "1" : "0",
-      });
-      const res = await fetch(`/api/token?${params.toString()}`, {
+      const res = await fetch("/api/token", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
         credentials: "include",
+        body: JSON.stringify({
+          room: code,
+          role,
+          host: mode === "host",
+        }),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -549,7 +564,6 @@ export function NegotiationRoom() {
         role={(tokenInfo.role as Role) || role}
         meetingCode={tokenInfo.meetingCode || meetingCode}
         roomName={tokenInfo.room}
-        agentName={tokenInfo.agentName}
         dispatchTicket={tokenInfo.dispatchTicket}
       />
     </LiveKitRoom>
