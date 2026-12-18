@@ -1,0 +1,23 @@
+# secrets / env
+.env
+.env.local
+.env*.local
+
+# python
+agent/.venv/
+agent/**/__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# node
+web/node_modules/
+web/.next/
+web/out/
+
+# os / ide
+.DS_Store
+.idea/
+.vscode/
+
+# tavily / local
+.tavily/
