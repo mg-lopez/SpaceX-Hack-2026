@@ -16,6 +16,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { PRODUCT_NAME, SCENARIO_BLURB } from "@/lib/brand";
 import { INITIAL_DEAL, type DealState } from "@/lib/deal";
 import { FactoryQuote } from "./FactoryQuote";
+import { PitchDemo } from "./PitchDemo";
 import { TermsBoard } from "./TermsBoard";
 
 type TokenPayload = {
@@ -198,6 +199,11 @@ export function NegotiationRoom() {
   const [loading, setLoading] = useState(false);
   const [deal, setDeal] = useState<DealState>(INITIAL_DEAL);
   const [showQuote, setShowQuote] = useState(true);
+  const [pitchDemo, setPitchDemo] = useState(false);
+
+  if (pitchDemo) {
+    return <PitchDemo onExit={() => setPitchDemo(false)} />;
+  }
 
   const start = useCallback(async () => {
     setLoading(true);
@@ -234,18 +240,28 @@ export function NegotiationRoom() {
             <li>Catch quote vs verbal mismatches live</li>
             <li>Walk away with a bilingual draft of agreed terms</li>
           </ul>
-          <button
-            type="button"
-            className="btn-primary btn-primary--lg"
-            onClick={start}
-            disabled={loading}
-          >
-            {loading ? "Joining…" : "Start negotiation"}
-          </button>
+          <div className="welcome__actions">
+            <button
+              type="button"
+              className="btn-primary btn-primary--lg"
+              onClick={() => setPitchDemo(true)}
+              data-testid="watch-pitch-demo"
+            >
+              Watch pitch demo
+            </button>
+            <button
+              type="button"
+              className="btn-secondary btn-primary--lg"
+              onClick={start}
+              disabled={loading}
+            >
+              {loading ? "Joining…" : "Live negotiation"}
+            </button>
+          </div>
           {error ? <p className="error-line">{error}</p> : null}
           <p className="fine-print">
-            Demo script: ask for £15 / 500 units / 60 days while the quote shows
-            £20 / 1,000 / 30 days.
+            Pitch demo plays the full UK↔China deal with Mazed in ~45s. Live
+            negotiation needs the Mac agent (`python agent.py dev`).
           </p>
         </div>
         <div className="welcome__quote">

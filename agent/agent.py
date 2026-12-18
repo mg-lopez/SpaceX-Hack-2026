@@ -32,6 +32,7 @@ logger = logging.getLogger("klara-agent")
 logger.setLevel(logging.INFO)
 
 PRODUCT_NAME = os.getenv("PRODUCT_NAME", "Klara")
+AGENT_NAME = os.getenv("LIVEKIT_AGENT_NAME", "klara-facilitator").strip() or "klara-facilitator"
 
 INSTRUCTIONS = f"""
 You are {PRODUCT_NAME}, an independent third-party facilitator on a live
@@ -97,7 +98,7 @@ class NegotiationFacilitator(Agent):
 server = AgentServer()
 
 
-@server.rtc_session(agent_name="klara-facilitator")
+@server.rtc_session(agent_name=AGENT_NAME)
 async def klara_facilitator(ctx: agents.JobContext) -> None:
     reset_deal()
     logger.info("starting %s session in room %s", PRODUCT_NAME, ctx.room.name)
