@@ -18,8 +18,10 @@ MAZED_API_KEY=mzd_...          # from Mazed hackathon
 LIVEKIT_URL=wss://klara-7bjvc9t7.livekit.cloud
 LIVEKIT_API_KEY=...            # LiveKit → Settings → Keys
 LIVEKIT_API_SECRET=...
-PRODUCT_NAME=Accord
+PRODUCT_NAME=Klara
 ```
+
+Also set App Secret / env `LIVEKIT_AGENT_NAME` to `klara-facilitator` (must match the agent).
 
 No OpenAI / Claude key needed.
 

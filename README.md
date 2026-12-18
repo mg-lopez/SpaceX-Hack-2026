@@ -1,10 +1,8 @@
-# Accord (temporary name) — Direct factory negotiation agent
+# Klara — Direct factory negotiation agent
 
 Hackathon demo for the **Mazed / Percept-1** track.
 
-**Story:** A UK buyer video-calls a China manufacturer to source a product **directly** (no importer middleman). Accord joins as a neutral third party powered by **Mazed Percept-1**: it hears the negotiation, **sees** the shared factory quotation, flags conflicts, proposes compromises, and drafts bilingual terms.
-
-Rename `PRODUCT_NAME` / `NEXT_PUBLIC_PRODUCT_NAME` before submission.
+**Story:** A UK buyer video-calls a China manufacturer to source a product **directly** (no importer middleman). Klara joins as a neutral third party powered by **Mazed Percept-1**: it hears the negotiation, **sees** the shared factory quotation, flags conflicts, proposes compromises, and drafts bilingual terms.
 
 ## Repo layout
 
@@ -14,6 +12,7 @@ Rename `PRODUCT_NAME` / `NEXT_PUBLIC_PRODUCT_NAME` before submission.
 | `web/` | Next.js negotiation UI (quote panel + Terms board) |
 | `assets/demo/` | Full-screen factory quote for screen share |
 | `DEMO.md` | 60–90s talk track |
+| `MAC_SETUP.md` | Run the agent on your Mac |
 
 ## Prerequisites
 
@@ -24,28 +23,31 @@ Rename `PRODUCT_NAME` / `NEXT_PUBLIC_PRODUCT_NAME` before submission.
 
 ## Setup
 
-### Agent
+### Agent (Mac)
 
 ```bash
 cd agent
+cp .env.example .env.local   # fill MAZED_API_KEY + LIVEKIT_*
+# LIVEKIT_AGENT_NAME=klara-facilitator
 uv venv && source .venv/bin/activate
 uv pip install -r requirements.txt
-cp .env.example .env.local   # fill MAZED_API_KEY + LIVEKIT_*
 python agent.py dev
 ```
+
+Or: `./run-dev.sh`
 
 ### Web
 
 ```bash
 cd web
-pnpm install
 cp .env.example .env.local   # same LIVEKIT_* values
+pnpm install
 pnpm dev
 ```
 
 Open http://localhost:3000 → **Start negotiation**.
 
-## Demo numbers (keep huge and obvious)
+## Demo numbers
 
 | | Factory quote | Buyer ask | Compromise |
 | --- | --- | --- | --- |
@@ -58,5 +60,5 @@ See [DEMO.md](DEMO.md).
 ## Notes
 
 - Percept-1 beta is **English-only** for speech. The summary tool still emits **English + Simplified Chinese** text for the factory side.
-- Optional `OPENAI_API_KEY` enables extra caption translation helpers in `agent/translate.py`.
-- Do not commit secrets. Use `.env.local` or Grok Build app secrets.
+- No OpenAI / Claude key required.
+- Do not commit secrets.

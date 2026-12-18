@@ -28,7 +28,7 @@ function allowMint(viewerSub: string): boolean {
 function roomForViewer(viewerSub: string): string {
   const digest = createHash("sha256").update(viewerSub).digest("hex").slice(0, 12);
   const nonce = randomBytes(3).toString("hex");
-  return `accord-${digest}-${nonce}`;
+  return `klara-${digest}-${nonce}`;
 }
 
 function identityForViewer(viewerSub: string): string {
@@ -52,7 +52,7 @@ export async function GET(req: NextRequest) {
   const url = process.env.LIVEKIT_URL;
   const apiKey = process.env.LIVEKIT_API_KEY;
   const apiSecret = process.env.LIVEKIT_API_SECRET;
-  const agentName = process.env.LIVEKIT_AGENT_NAME || "accord-facilitator";
+  const agentName = process.env.LIVEKIT_AGENT_NAME || "klara-facilitator";
 
   if (!url || !apiKey || !apiSecret) {
     return NextResponse.json(

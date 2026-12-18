@@ -1,4 +1,4 @@
-"""Accord — Mazed Percept-1 negotiation facilitator (temporary product name).
+"""Klara — Mazed Percept-1 negotiation facilitator.
 
 Demo scenario: UK buyer sources wireless headphones direct from a China
 factory (no importer middleman) and negotiates price / MOQ / payment while
@@ -28,10 +28,10 @@ from tools import (
 load_dotenv(".env.local")
 load_dotenv()
 
-logger = logging.getLogger("accord-agent")
+logger = logging.getLogger("klara-agent")
 logger.setLevel(logging.INFO)
 
-PRODUCT_NAME = os.getenv("PRODUCT_NAME", "Accord")
+PRODUCT_NAME = os.getenv("PRODUCT_NAME", "Klara")
 
 INSTRUCTIONS = f"""
 You are {PRODUCT_NAME}, an independent third-party facilitator on a live
@@ -67,7 +67,7 @@ Use tools whenever you spot a mismatch, propose numbers, or close terms.
 """.strip()
 
 KEYTERMS = [
-    "Accord",
+    "Klara",
     "wireless headphones",
     "MOQ",
     "Net 30",
@@ -97,8 +97,8 @@ class NegotiationFacilitator(Agent):
 server = AgentServer()
 
 
-@server.rtc_session(agent_name="accord-facilitator")
-async def accord_facilitator(ctx: agents.JobContext) -> None:
+@server.rtc_session(agent_name="klara-facilitator")
+async def klara_facilitator(ctx: agents.JobContext) -> None:
     reset_deal()
     logger.info("starting %s session in room %s", PRODUCT_NAME, ctx.room.name)
 
@@ -124,7 +124,7 @@ async def accord_facilitator(ctx: agents.JobContext) -> None:
     await ctx.room.local_participant.publish_data(
         json.dumps({"type": "deal_state", "deal": DEAL.to_public_dict()}).encode(),
         reliable=True,
-        topic="accord.deal",
+        topic="klara.deal",
     )
 
     await session.generate_reply(

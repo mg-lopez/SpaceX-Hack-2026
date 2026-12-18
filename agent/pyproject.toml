@@ -1,7 +1,7 @@
 [project]
-name = "accord-negotiation-agent"
+name = "klara-negotiation-agent"
 version = "0.1.0"
-description = "Mazed Percept-1 negotiation facilitator (temporary name: Accord)"
+description = "Klara — Mazed Percept-1 negotiation facilitator"
 requires-python = ">=3.10"
 dependencies = [
   "livekit-agents>=1.2.0",

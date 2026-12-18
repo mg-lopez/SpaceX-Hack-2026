@@ -26,7 +26,7 @@ type TokenPayload = {
 };
 
 function DealSync({ onDeal }: { onDeal: (deal: DealState) => void }) {
-  useDataChannel("accord.deal", (msg) => {
+  useDataChannel("klara.deal", (msg) => {
     try {
       const text = new TextDecoder().decode(msg.payload);
       const data = JSON.parse(text) as { type?: string; deal?: DealState };

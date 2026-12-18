@@ -10,7 +10,7 @@ from livekit.agents import RunContext, function_tool, get_job_context
 
 from deal_state import DEAL, TermLine
 
-logger = logging.getLogger("accord-tools")
+logger = logging.getLogger("klara-tools")
 
 
 async def _broadcast(_context: RunContext) -> None:
@@ -25,7 +25,7 @@ async def _broadcast(_context: RunContext) -> None:
         "utf-8"
     )
     await room.local_participant.publish_data(
-        payload, reliable=True, topic="accord.deal"
+        payload, reliable=True, topic="klara.deal"
     )
 
 
