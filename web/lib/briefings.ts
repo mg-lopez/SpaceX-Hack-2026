@@ -18,7 +18,11 @@ export const ROLE_META: Record<
   },
 };
 
-/** Lines to speak out loud (English — Percept-1 hears English). */
+/**
+ * Lines to speak out loud in ENGLISH.
+ * Mazed Percept-1 beta understands spoken English only — Spanish on-screen cues
+ * are for the pitch story, not for Clara's ears.
+ */
 export const SPEAK_LINES: Record<Role, string[]> = {
   buyer: [
     "We want to manufacture with you directly — no importer middleman.",
@@ -34,17 +38,17 @@ export const SPEAK_LINES: Record<Role, string[]> = {
   ],
 };
 
-/** On-screen cue in Spanish (for the pitch / friend reading). */
+/** On-screen Spanish cues (visual only — speak the English lines aloud). */
 export const CUE_LINES: Record<Role, string[]> = {
   buyer: [
-    "(Intención del comprador) Queremos comprar directo a fábrica, sin intermediario.",
+    "(Pista visual) Queremos comprar directo a fábrica, sin intermediario.",
     "La oferta es £20 / 1000 / 30 días; pedimos £15 / 500 / 60 días.",
     "Podemos aceptar el punto medio £17.50 / 750 / Net 45.",
   ],
   factory: [
-    "Bienvenidos. Esta es nuestra cotización OEM de auriculares inalámbricos.",
-    "Términos estándar: £20, MOQ 1000, Net 30.",
-    "£15 y 500 unidades están por debajo de la cotización.",
-    "De acuerdo: £17.50, 750 unidades, Net 45. Podemos empezar muestras.",
+    "(Pista visual — habla en inglés a Clara) Bienvenida / cotización OEM.",
+    "Términos estándar: £20, MOQ 1000, Net 30. Díselo en inglés en voz alta.",
+    "£15 y 500 están bajos. Responde en inglés a Clara.",
+    "De acuerdo en inglés: £17.50, 750, Net 45. Podemos empezar muestras.",
   ],
 };

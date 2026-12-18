@@ -356,8 +356,9 @@ function SessionChrome({
           <div className="briefing">
             <h3>Your lines · {ROLE_META[role].title}</h3>
             <p className="fine-print">
-              Speak the English lines out loud (Mazed Percept-1 is English-only
-              in beta). Spanish cues are for the pitch / your friend.
+              Both sides must speak the <strong>English</strong> lines out loud —
+              Mazed Percept-1 beta does not understand spoken Spanish. Spanish
+              lines on screen are visual cues only; the bilingual summary is text.
             </p>
             <ol className="cue-list">
               {SPEAK_LINES[role].map((line, i) => (
