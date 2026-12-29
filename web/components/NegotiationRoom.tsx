@@ -27,10 +27,17 @@ import {
   type Role,
 } from "@/lib/briefings";
 import { INITIAL_DEAL, type DealState } from "@/lib/deal";
+import {
+  LANG_META,
+  langFromParticipant,
+  roleForLang,
+  type CallLang,
+} from "@/lib/languages";
 import { FactoryQuote } from "./FactoryQuote";
 import { PitchDemo } from "./PitchDemo";
 import { RoleAvatar } from "./RoleAvatar";
 import { TermsBoard } from "./TermsBoard";
+import { TranslationAudio } from "./TranslationAudio";
 
 type TokenPayload = {
   token: string;
@@ -38,6 +45,7 @@ type TokenPayload = {
   room: string;
   identity: string;
   role?: Role;
+  lang?: CallLang;
   meetingCode?: string | null;
   agentName?: string;
   dispatchTicket?: string | null;
@@ -122,6 +130,7 @@ function SessionChrome({
   showQuote,
   setShowQuote,
   role,
+  lang,
   meetingCode,
   roomName,
   dispatchTicket,
@@ -131,6 +140,7 @@ function SessionChrome({
   showQuote: boolean;
   setShowQuote: (v: boolean) => void;
   role: Role;
+  lang: CallLang;
   meetingCode?: string | null;
   roomName: string;
   dispatchTicket?: string | null;
@@ -156,6 +166,11 @@ function SessionChrome({
     "idle" | "summoning" | "ok" | "error"
   >("idle");
   const [summonError, setSummonError] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
+  const inviteUrl =
+    typeof window !== "undefined" && meetingCode
+      ? `${window.location.origin}/?join=${encodeURIComponent(meetingCode)}`
+      : "";
 
   useEffect(() => {
     const onTranscript = (segments: { text?: string; final?: boolean }[]) => {
@@ -201,6 +216,7 @@ function SessionChrome({
       id: p.identity,
       name: p.name || p.identity,
       role: participantRole(p),
+      lang: langFromParticipant(p),
       isLocal: p.isLocal,
     }));
     if (!list.some((p) => p.isLocal)) {
@@ -208,11 +224,12 @@ function SessionChrome({
         id: localParticipant.identity,
         name: localParticipant.name || ROLE_META[role].title,
         role,
+        lang,
         isLocal: true,
       });
     }
     return list;
-  }, [participants, localParticipant, role]);
+  }, [participants, localParticipant, role, lang]);
 
   const claraInCall = people.some((p) => p.role === "klara");
 
@@ -248,6 +265,7 @@ function SessionChrome({
   return (
     <div className="session-grid">
       <DealSync onDeal={setDeal} />
+      <TranslationAudio lang={lang} />
       <RoomAudioRenderer />
 
       <header className="session-top">
@@ -256,6 +274,7 @@ function SessionChrome({
           <p className="scenario-line">
             {SCENARIO_BLURB}
             {meetingCode ? ` · code ${meetingCode}` : ""}
+            {` · you speak ${LANG_META[lang].title}`}
           </p>
         </div>
         <span
@@ -305,9 +324,9 @@ function SessionChrome({
                             ? "Summoning…"
                             : "Joining…"
                         : person
-                          ? person.isLocal
-                            ? "You"
-                            : "Connected"
+                          ? `${person.isLocal ? "You" : "Connected"} · ${
+                              LANG_META[person.lang || lang].title
+                            }`
                           : "Waiting…"}
                     </em>
                   </div>
@@ -320,8 +339,10 @@ function SessionChrome({
             ) : (
               <div className="stage__hint">
                 <p>
-                  Keep the quotation visible (panel or screen share) so Mazed can
-                  see the numbers.
+                  {lang === "es"
+                    ? "Habla en español. Oirás a la otra persona en español."
+                    : "Speak English. You will hear the other person in English."}{" "}
+                  Say “Clara” if you want the facilitator to step in.
                 </p>
                 {!claraInCall && summonError ? (
                   <p className="stage__hint-agent">{summonError}</p>
@@ -366,12 +387,36 @@ function SessionChrome({
             </div>
           )}
 
+          {inviteUrl ? (
+            <div className="invite-box">
+              <div>
+                <strong>Invite your friend</strong>
+                <p>
+                  Send this link. They choose Spanish or English, join the same
+                  call, and you each hear the other in your own language.
+                </p>
+                <code>{inviteUrl}</code>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  void navigator.clipboard.writeText(inviteUrl).then(() => {
+                    setCopied(true);
+                    window.setTimeout(() => setCopied(false), 2000);
+                  });
+                }}
+              >
+                {copied ? "Copied" : "Copy invite link"}
+              </button>
+            </div>
+          ) : null}
+
           <div className="briefing">
             <h3>Your lines · {ROLE_META[role].title}</h3>
             <p className="fine-print">
-              Buyer speaks the <strong>English</strong> lines. Seller speaks the{" "}
-              <strong>Spanish</strong> lines — Clara hears them via live
-              transcription and translation. Keep the quotation visible.
+              Speak these lines in <strong>{LANG_META[lang].title}</strong>. The
+              other person hears them translated into their language. Keep the
+              quotation visible. Headphones help on a recorded demo.
             </p>
             <ol className="cue-list">
               {SPEAK_LINES[role].map((line, i) => (
@@ -410,8 +455,25 @@ export function NegotiationRoom() {
   const [showQuote, setShowQuote] = useState(true);
   const [pitchDemo, setPitchDemo] = useState(false);
   const [role, setRole] = useState<Role>("buyer");
+  const [lang, setLang] = useState<CallLang>("en");
   const [meetingCode, setMeetingCode] = useState(randomCode);
   const [mode, setMode] = useState<"host" | "join">("host");
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const join = (params.get("join") || "").trim().toLowerCase();
+    if (join.length >= 8) {
+      setMode("join");
+      setMeetingCode(join);
+      setLang("es");
+      setRole("factory");
+    }
+  }, []);
+
+  const chooseLang = useCallback((next: CallLang) => {
+    setLang(next);
+    setRole(roleForLang(next));
+  }, []);
 
   const start = useCallback(async () => {
     setLoading(true);
@@ -427,7 +489,8 @@ export function NegotiationRoom() {
         credentials: "include",
         body: JSON.stringify({
           room: code,
-          role,
+          role: roleForLang(lang),
+          lang,
           host: mode === "host",
         }),
       });
@@ -441,7 +504,7 @@ export function NegotiationRoom() {
     } finally {
       setLoading(false);
     }
-  }, [meetingCode, mode, role]);
+  }, [lang, meetingCode, mode]);
 
   if (pitchDemo) {
     return <PitchDemo onExit={() => setPitchDemo(false)} />;
@@ -453,26 +516,34 @@ export function NegotiationRoom() {
         <div className="welcome__atmosphere" aria-hidden />
         <div className="welcome__copy">
           <p className="brand-mark brand-mark--hero">{PRODUCT_NAME}</p>
-          <h1>Negotiate direct with the seller.</h1>
+          <h1>Talk in your language. Hear theirs.</h1>
           <p className="lede">
-            You and a friend join the same call — English buyer and Spanish
-            seller. {PRODUCT_NAME} (Mazed Percept-1) is the third participant:
-            hears the deal, sees the quotation, and crafts the compromise.
+            Start a call, send the invite link, and join from two devices. One
+            person speaks Spanish, the other speaks English, and each hears the
+            other live in their own language. {PRODUCT_NAME} can still join as
+            the facilitator.
           </p>
 
           <div className="join-panel">
-            <div className="role-picks" role="group" aria-label="Choose role">
-              {(["buyer", "factory"] as Role[]).map((r) => (
+            <p className="pick-label">I speak</p>
+            <div className="role-picks" role="group" aria-label="Choose language">
+              {(["en", "es"] as CallLang[]).map((code) => (
                 <button
-                  key={r}
+                  key={code}
                   type="button"
                   className="role-pick"
-                  data-active={role === r}
-                  onClick={() => setRole(r)}
+                  data-active={lang === code}
+                  onClick={() => chooseLang(code)}
                 >
-                  <RoleAvatar role={r} size={56} active={role === r} />
-                  <span>{ROLE_META[r].title}</span>
-                  <em>{ROLE_META[r].subtitle}</em>
+                  <RoleAvatar
+                    role={roleForLang(code)}
+                    size={56}
+                    active={lang === code}
+                  />
+                  <span>{LANG_META[code].title}</span>
+                  <em>
+                    {LANG_META[code].speak} · {LANG_META[code].hear}
+                  </em>
                 </button>
               ))}
             </div>
@@ -483,14 +554,14 @@ export function NegotiationRoom() {
                 data-active={mode === "host"}
                 onClick={() => setMode("host")}
               >
-                Create meeting
+                New call
               </button>
               <button
                 type="button"
                 data-active={mode === "join"}
                 onClick={() => setMode("join")}
               >
-                Join friend
+                Join with a code
               </button>
             </div>
 
@@ -504,9 +575,9 @@ export function NegotiationRoom() {
               />
             </label>
             <p className="fine-print">
-              Share the same code with your friend. Host starts first — Clara
-              joins automatically. Buyer speaks English; seller can speak
-              Spanish (Clara gets a live translation).
+              After you start, copy the invite link and send it to your friend.
+              They open it on their own device, pick their language, and join
+              the same call. Allow the microphone when the browser asks.
             </p>
           </div>
 
@@ -520,8 +591,8 @@ export function NegotiationRoom() {
               {loading
                 ? "Joining…"
                 : mode === "host"
-                  ? "Start as host"
-                  : "Join meeting"}
+                  ? "Start a call"
+                  : "Join the call"}
             </button>
             <button
               type="button"
@@ -562,6 +633,7 @@ export function NegotiationRoom() {
         showQuote={showQuote}
         setShowQuote={setShowQuote}
         role={(tokenInfo.role as Role) || role}
+        lang={tokenInfo.lang === "es" ? "es" : lang}
         meetingCode={tokenInfo.meetingCode || meetingCode}
         roomName={tokenInfo.room}
         dispatchTicket={tokenInfo.dispatchTicket}

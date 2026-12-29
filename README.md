@@ -29,7 +29,8 @@ Clara runs on **LiveKit** with **Mazed Percept-1** (agent name `klara`):
 
 - **Scenario** — English buyer ↔ Spanish OEM seller sourcing wireless headphones **direct from the factory** (no importer), quotation on screen.
 - **Voice + vision** — Hears the English buyer, sees the quote, speaks as a neutral facilitator.
-- **Spanish seller bridge** — Seller speech → Spanish STT (LiveKit Inference) → English translation → Clara reply.
+- **Live two-person translation** — Each person picks English or Spanish. Speech is translated both ways so each listener hears their own language.
+- **Spanish seller bridge** — Seller speech can still be transcribed for Clara when she is asked to mediate.
 - **Tools** — Flag conflict, deal impact, propose compromise, record terms, list open issues, EN/ES summary.
 - **Web UI** — Host/friend meeting codes, quote panel, Terms board, and a **pitch demo with browser voice**.
 

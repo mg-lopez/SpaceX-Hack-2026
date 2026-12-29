@@ -9,7 +9,7 @@ WORKDIR /app
 RUN adduser --disabled-password --gecos "" --home /app --shell /sbin/nologin --uid 10001 appuser
 
 COPY requirements.txt livekit_plugins_mazed-0.1.0-py3-none-any.whl ./
-COPY agent.py deal_state.py seller_bridge.py tools.py translate.py ./
+COPY agent.py call_translate.py deal_state.py seller_bridge.py tools.py translate.py ./
 
 RUN pip install --no-cache-dir -r requirements.txt \
     && chown -R appuser:appuser /app
