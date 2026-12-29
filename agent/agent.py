@@ -17,8 +17,8 @@ from livekit import agents, rtc
 from livekit.agents import Agent, AgentServer, AgentSession, room_io
 from livekit.plugins import mazed
 
+from call_translate import CallTranslator, is_human, participant_lang
 from deal_state import DEAL, reset_deal
-from seller_bridge import SellerSpeechBridge, is_seller
 from tools import (
     calculate_deal_impact,
     flag_conflict,
@@ -117,53 +117,9 @@ class NegotiationFacilitator(Agent):
 server = AgentServer()
 
 
-def _is_human(participant: rtc.Participant) -> bool:
-    ident = (participant.identity or "").lower()
-    if ident.startswith("agent-"):
-        return False
-    kind = getattr(participant, "kind", None)
-    kind_name = str(kind).lower() if kind is not None else ""
-    if "agent" in kind_name:
-        return False
-    return True
-
-
-def _wire_active_speaker_switching(
-    room: rtc.Room, session: AgentSession
-) -> None:
-    """LiveKit agents link to ONE participant; switch among English speakers.
-
-    Spanish sellers (`factory-*`) are handled by SellerSpeechBridge STT — do
-    not route their mic into Percept-1 (English-only audio).
-    """
-
-    def on_active_speakers(speakers: list[rtc.Participant]) -> None:
-        try:
-            room_io_obj = session.room_io
-        except Exception:
-            return
-
-        for speaker in speakers:
-            if not _is_human(speaker):
-                continue
-            # Seller Spanish audio goes through the STT bridge, not Mazed.
-            if is_seller(speaker):
-                continue
-            linked = room_io_obj.linked_participant
-            if linked is not None and linked.identity == speaker.identity:
-                return
-            try:
-                room_io_obj.set_participant(speaker.identity)
-                logger.info(
-                    "listening to active speaker %s (%s)",
-                    speaker.identity,
-                    speaker.name or "",
-                )
-            except Exception:
-                logger.exception("failed to switch listen link to %s", speaker.identity)
-            return
-
-    room.on("active_speakers_changed", on_active_speakers)
+def _addressed_clara(text: str) -> bool:
+    lowered = text.casefold()
+    return "clara" in lowered or "klara" in lowered
 
 
 @server.rtc_session(agent_name=AGENT_NAME)
@@ -214,28 +170,39 @@ async def clara_facilitator(ctx: agents.JobContext) -> None:
         ),
     )
 
-    _wire_active_speaker_switching(ctx.room, session)
-
-    # Prefer linking Mazed audio to the English buyer when present.
-    humans = [p for p in ctx.room.remote_participants.values() if _is_human(p)]
+    humans = [p for p in ctx.room.remote_participants.values() if is_human(p)]
     logger.info(
         "humans in room at start: %s",
-        [(p.identity, p.name) for p in humans],
+        [(p.identity, p.name, participant_lang(p)) for p in humans],
     )
-    for human in humans:
-        if not is_seller(human):
-            try:
-                session.room_io.set_participant(human.identity)
-                logger.info("initial listen link → %s", human.identity)
-            except Exception:
-                logger.exception("failed initial listen link to %s", human.identity)
-            break
 
-    seller_bridge = SellerSpeechBridge(ctx.room, session)
-    seller_bridge.start()
+    clara_lock = asyncio.Lock()
+
+    async def _on_heard(identity: str, language: str, transcript: str) -> None:
+        if not _addressed_clara(transcript):
+            return
+        async with clara_lock:
+            speaker = ctx.room.remote_participants.get(identity)
+            lang = participant_lang(speaker) if speaker is not None else language
+            spoken = "Spanish" if lang == "es" else "English"
+            logger.info("Clara addressed by %s: %r", identity, transcript)
+            await session.generate_reply(
+                user_input=(
+                    f"[{spoken} speaker addressing Clara]\n"
+                    f"Speaker: {identity}\n"
+                    f"{transcript}"
+                ),
+                instructions=(
+                    "A participant just called your name. Answer as the facilitator. "
+                    "Speak English. Be brief. Help both sides understand the deal."
+                ),
+            )
+
+    translator = CallTranslator(ctx.room, on_heard=_on_heard)
+    translator.start()
 
     async def _on_shutdown(_: str = "") -> None:
-        await seller_bridge.aclose()
+        await translator.aclose()
 
     ctx.add_shutdown_callback(_on_shutdown)
 
@@ -258,12 +225,20 @@ async def clara_facilitator(ctx: agents.JobContext) -> None:
             f"Greet briefly as {PRODUCT_NAME}, the independent facilitator — "
             "one short welcome only, do not repeat yourself. "
             "Say you are facilitating for both the English buyer and the Spanish "
-            "seller. The buyer can speak English; the seller may speak Spanish "
-            "and you will receive an automatic translation. "
-            "Ask them to keep the quotation visible, then invite either side to "
-            "state the terms they want. Stay quiet until someone speaks."
+            "seller. Tell them they can each speak their own language: the other "
+            "person will hear a live translation. Ask them to keep the quotation "
+            "visible. Say they can call your name, Clara, whenever they want you "
+            "to mediate. Then stay quiet."
         )
     )
+
+    # Leave the two humans free to talk. Live translation carries the call;
+    # Clara speaks again when someone says her name.
+    try:
+        session.input.set_audio_enabled(False)
+        logger.info("Clara listening paused until someone addresses her")
+    except Exception:
+        logger.exception("failed to pause Clara audio input")
 
 
 def main() -> None:

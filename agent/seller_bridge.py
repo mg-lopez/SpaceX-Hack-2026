@@ -26,7 +26,20 @@ OnUtterance = Callable[[str, str, str], Awaitable[None]]
 
 def is_seller(participant: rtc.Participant) -> bool:
     ident = (participant.identity or "").lower()
-    return ident.startswith("factory-")
+    if ident.startswith("factory-"):
+        return True
+    try:
+        import json
+
+        if participant.metadata:
+            meta = json.loads(participant.metadata)
+            if isinstance(meta, dict):
+                lang = str(meta.get("lang") or "").lower()
+                if lang.startswith("es") or meta.get("role") == "factory":
+                    return True
+    except Exception:
+        pass
+    return False
 
 
 class SellerSpeechBridge:

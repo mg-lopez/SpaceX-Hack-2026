@@ -1,20 +1,21 @@
 # Two-person live demo (you + friend)
 
-## Language
-- **English buyer:** speak the English cue lines out loud (Percept-1 hears you).
-- **Spanish seller:** speak the **Spanish** cue lines out loud. Clara receives them via LiveKit Inference STT (Spanish) → translation → reply. You do not need to switch to English mid-demo.
-- The EN/ES summary at the end is still written text from Clara’s tools.
+## What this call does
+- Two people join the same LiveKit call from separate devices.
+- Each person chooses **English** or **Español**.
+- Speech is translated live in both directions: the Spanish speaker is heard in English, and the English speaker is heard in Spanish.
+- Clara joins as the facilitator. Say **Clara** if you want her to mediate.
 
 ## Setup
-1. Agent running: `cd agent && LIVEKIT_AGENT_NAME=klara PRODUCT_NAME=Clara python agent.py dev`
-2. App Secret `LIVEKIT_AGENT_NAME` must be exactly `klara` (same as the worker)
-3. Open the live app
+1. Open the public app: https://klara.apps.grok.bot
+2. No sign-in. Allow the microphone.
+3. The voice worker runs on LiveKit Cloud, so no laptop agent is required.
 
 ## Steps
-1. **You (host):** English Buyer → Create meeting → code (8+ chars) → **Start as host** — Clara joins automatically
-2. **Friend:** Spanish Seller → Join friend → same code → Join meeting
-3. Keep the quote visible; take turns — buyer English, seller Spanish
-4. If Clara is slow, tap **Summon Clara** (only if she is not already In call)
+1. **You:** choose your language → **Start a call** → **Copy invite link**
+2. **Friend:** open that link on another device → choose the other language → **Join the call**
+3. Take turns speaking. Each person should hear the other in their own language.
+4. Headphones help if you are recording.
 
 ## Solo
-Use **Avatar pitch demo** — full arc without a friend.
+Use **Watch pitch demo with voice** for the scripted arc without a friend.

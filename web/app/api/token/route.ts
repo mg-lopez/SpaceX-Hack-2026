@@ -22,7 +22,7 @@ import {
 
 export const dynamic = "force-dynamic";
 
-const MAX_PER_IP = 8;
+const MAX_PER_IP = 20;
 const MAX_DISPATCH_GLOBAL = 40;
 
 async function ensureSingleAgent(
@@ -111,11 +111,18 @@ export async function POST(req: NextRequest) {
   const body = (await req.json().catch(() => ({}))) as {
     room?: string;
     role?: string;
+    lang?: string;
     host?: boolean | string | number;
   };
+  const langParam = typeof body.lang === "string" ? body.lang.trim().toLowerCase() : "";
+  const lang = langParam.startsWith("es") ? "es" : "en";
   const roleParam = typeof body.role === "string" ? body.role : "";
   const role =
-    roleParam === "factory" || roleParam === "buyer" ? roleParam : "buyer";
+    roleParam === "factory" || roleParam === "buyer"
+      ? roleParam
+      : lang === "es"
+        ? "factory"
+        : "buyer";
   const wantsHost = body.host === true || body.host === "1" || body.host === 1;
   const meetingCode = sanitizeMeetingCode(
     typeof body.room === "string" ? body.room : null,
@@ -140,16 +147,16 @@ export async function POST(req: NextRequest) {
     .slice(0, 10)}`;
 
   const displayName =
-    role === "factory"
-      ? "Spanish Seller"
+    lang === "es"
+      ? "Spanish speaker"
       : identity.verified && identity.kind === "person" && identity.name
         ? identity.name.slice(0, 64)
-        : "English Buyer";
+        : "English speaker";
 
   const at = new AccessToken(apiKey, apiSecret, {
     identity: participantId,
     name: displayName,
-    metadata: JSON.stringify({ role }),
+    metadata: JSON.stringify({ role, lang }),
     ttl: "45m",
   });
 
@@ -162,34 +169,32 @@ export async function POST(req: NextRequest) {
     canPublishData: false,
   });
 
-  // One explicit dispatch for the first host only — never mint rooms or
-  // agents for anonymous callers without a meeting code.
+  // Dispatch the hosted worker for this meeting if it is not already in the
+  // room. Either person can open the call; a second join reuses the same worker.
   let dispatchId: string | null = null;
-  if (isHost) {
-    if (!allowRate("dispatch:global", MAX_DISPATCH_GLOBAL)) {
-      const res = NextResponse.json(
-        { error: "Clara is at capacity. Try again later." },
-        { status: 429, headers: { "cache-control": "private, no-store" } },
-      );
-      return attachSessionCookie(res, sessionId, setCookie);
-    }
-    try {
-      const ensured = await ensureSingleAgent(
-        url,
-        apiKey,
-        apiSecret,
-        room,
-        agentName,
-      );
-      dispatchId = ensured.dispatchId;
-    } catch (e) {
-      const message = e instanceof Error ? e.message : "Agent dispatch failed";
-      const res = NextResponse.json(
-        { error: message },
-        { status: 502, headers: { "cache-control": "private, no-store" } },
-      );
-      return attachSessionCookie(res, sessionId, setCookie);
-    }
+  if (!allowRate("dispatch:global", MAX_DISPATCH_GLOBAL)) {
+    const res = NextResponse.json(
+      { error: "Clara is at capacity. Try again later." },
+      { status: 429, headers: { "cache-control": "private, no-store" } },
+    );
+    return attachSessionCookie(res, sessionId, setCookie);
+  }
+  try {
+    const ensured = await ensureSingleAgent(
+      url,
+      apiKey,
+      apiSecret,
+      room,
+      agentName,
+    );
+    dispatchId = ensured.dispatchId;
+  } catch (e) {
+    const message = e instanceof Error ? e.message : "Agent dispatch failed";
+    const res = NextResponse.json(
+      { error: message },
+      { status: 502, headers: { "cache-control": "private, no-store" } },
+    );
+    return attachSessionCookie(res, sessionId, setCookie);
   }
 
   const token = await at.toJwt();
@@ -205,6 +210,7 @@ export async function POST(req: NextRequest) {
       identity: participantId,
       agentName,
       role,
+      lang,
       meetingCode: meetingCode || null,
       dispatchTicket,
       dispatchId,
